@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Nova Vanguard: Siege of Kharon Rock</title>
-<meta name="claude:search" content="Nova Vanguard is an original retro 16-bit style sci-fi run-and-gun platformer played with the keyboard or a gamepad. Captain Ash Corrigan fights alien Vex troopers, drones and turrets across five levels, solves switch, crate and bridge puzzles, collects phase keys and battles a big boss at the end of each level, finishing with a victory ceremony. Chunky pixel art, an original chiptune theme and a top-10 high score table.">
+<meta name="claude:search" content="Nova Vanguard is an original retro 16-bit style sci-fi run-and-gun platformer played with the keyboard or a gamepad. Captain Ash Corrigan fights alien Vex troopers, drones and turrets across five levels, solves switch, crate and bridge puzzles, collects phase keys and battles a big boss at the end of each level, finishing with a victory ceremony. Supply Run bonus rounds between levels earn continues, and each level hides a secret Tri-Beam power-up. Chunky pixel art, an original chiptune theme and a top-10 high score table.">
 <style>
 html,body{margin:0;height:100%;background:#000;overflow:hidden}
 canvas{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);outline:none}
@@ -409,7 +409,7 @@ function buildLevel3(F, B, s, S, GATE, SW, CRATE, cells) {
   // --- Area 1: jungle canopy (shoot the target across the swamp to grow a vine bridge)
   s('player', 3, 21); s('check', 4, 21);
   F(9, 19, 3, 3, 1);
-  F(16, 22, 7, 1, 4); GATE('a', cells(16, 21, 7, 1), 'bridge', '#9adf40', 'VINE BRIDGE GROWN!'); SW('a', 24, 21, 'shoot', 0, 'SHOOT THE TARGET ACROSS THE SWAMP!');
+  F(16, 22, 7, 1, 4); GATE('a', cells(16, 21, 7, 1), 'bridge', '#9adf40', 'VINE BRIDGE GROWN!'); SW('a', 21, 21, 'shoot', 0, 'SHOOT THE TARGET OVER THE SWAMP!');
   F(27, 19, 4, 1, 3); F(32, 16, 4, 1, 3); F(27, 13, 4, 1, 3); F(32, 10, 4, 1, 3); s('key', 33, 9);
   F(38, 19, 4, 3, 1);
   s('crawl', 7, 21); s('crawl', 29, 21); s('drone', 22, 12); s('turret', 39, 18); s('crawl', 43, 21); s('energy', 28, 12); s('drone', 36, 7);
@@ -465,7 +465,7 @@ function buildLevel4(F, B, s, S, GATE, SW, CRATE, cells) {
   F(95, 1, 45, 6, 1); B(95, 7, 45, 15, 1);
   s('check', 97, 21);
   F(99, 19, 4, 1, 3); F(103, 16, 4, 1, 3); F(99, 13, 4, 1, 3);
-  SW('c', 105, 12, 'shoot', 0, 'SHOOT BOTH TARGETS FOR A BRIDGE'); SW('c', 124, 21, 'shoot');
+  SW('c', 105, 12, 'shoot', 0, 'SHOOT BOTH TARGETS FOR A BRIDGE'); SW('c', 113, 21, 'shoot');
   F(108, 22, 14, 1, 4); GATE('c', cells(108, 21, 14, 1), 'bridge', '#ff8a2a', 'BRIDGE ONLINE!');
   F(127, 19, 4, 1, 3); F(132, 16, 4, 1, 3); s('key', 133, 15);
   s('crawl', 104, 21); s('drone', 110, 12); s('drone', 118, 14); s('turret', 126, 21); s('crawl', 131, 21); s('crawl', 137, 21); s('energy', 100, 12); s('turret', 128, 18);
@@ -492,7 +492,7 @@ function buildLevel5(F, B, s, S, GATE, SW, CRATE, cells) {
   B(45, 1, 50, 21, 2); F(45, 22, 50, 2, 2);
   s('check', 47, 21);
   F(55, 19, 4, 1, 3); F(60, 16, 4, 1, 3); F(55, 13, 4, 1, 3);
-  SW('m', 61, 12, 'shoot', 0, 'SHOOT BOTH TARGETS FOR A BRIDGE'); SW('m', 79, 21, 'shoot');
+  SW('m', 61, 12, 'shoot', 0, 'SHOOT BOTH TARGETS FOR A BRIDGE'); SW('m', 75, 21, 'shoot');
   F(70, 22, 8, 1, 4); GATE('m', cells(70, 21, 8, 1), 'bridge', '#e070ff', 'BRIDGE ONLINE!');
   F(81, 19, 4, 1, 3); F(86, 16, 4, 1, 3); s('key', 87, 15);
   F(91, 19, 3, 3, 2);
@@ -888,6 +888,7 @@ const WVW = () => VW / cam.z, WVH = () => VH / cam.z;
 let lastBeep = -1, doorMsgT = 0;
 
 function newPlayer(x, y) { return { x, y, w: 30, h: 62, vx: 0, vy: 0, face: 1, ground: false, coyote: 0, jbuf: 0, fcd: 0, hp: 100, inv: 0, anim: 0, drop: 0, dead: false, deadT: 0, muzzle: 0, crouch: false }; }
+const POWER_SPOTS = { 1: [111, 6], 2: [163, 6], 3: [105, 9], 4: [101, 12], 5: [56, 12] };
 function resetGame(keep = false) {
   const prev = game;
   const S = buildLevel();
@@ -904,9 +905,10 @@ function resetGame(keep = false) {
       case 'boss': boss = { x: x, y: 16.8 * TS, vx: 0, vy: 0, hp: LV().boss.hp, max: LV().boss.hp, active: false, t: 0, pat: 0, pcd: 2.5, r: LEVEL === 5 ? 72 : 60, flash: 0, dying: 0, dead: false, swoop: 0, eye: 0 }; break;
     }
   }
+  const ps = POWER_SPOTS[LEVEL]; if (ps) pickups.push({ kind: 'power', x: ps[0] * TS + TS / 2, y: ps[1] * TS + TS / 2, t: 0, got: false });
   checkpoints[0].on = true;
-  game = { time: 600, score: 0, lives: 3, nades: 3, keys: 0, cp: checkpoints[0], doorOpen: false, bossOn: false, reason: '', bonus: 0 };
-  if (keep && prev) { game.score = prev.score; game.lives = Math.min(5, prev.lives + 1); game.nades = Math.max(3, prev.nades); }
+  game = { time: 600, score: 0, lives: 3, nades: 3, keys: 0, cp: checkpoints[0], doorOpen: false, bossOn: false, reason: '', bonus: 0, cont: 0 };
+  if (keep && prev) { game.score = prev.score; game.lives = Math.min(5, prev.lives + 1); game.nades = Math.max(3, prev.nades); game.cont = prev.cont || 0; P.power = keep === 'power' ? 1 : 0; }
   msg = null; lastBeep = -1; cam.z = ZOOM_PLAY; cam.x = 0; cam.y = MH * TS - WVH();
 }
 
@@ -974,7 +976,7 @@ function damagePlayer(n) {
 }
 function killPlayer() {
   if (P.dead) return;
-  P.dead = true; P.deadT = 1.8; P.hp = 0; game.lives--;
+  P.dead = true; P.deadT = 1.8; P.hp = 0; game.lives--; if (P.power) { P.power = 0; say('TRI-BEAM LOST!', 2, '#ff6060'); }
   explode(P.x + P.w / 2, P.y + 30, 1.4); SFX.die();
   burst(P.x + P.w / 2, P.y + 30, 30, '#2f6fa8', 300, 1, 4, 500, false);
 }
@@ -1043,6 +1045,7 @@ function updatePlayer(dt) {
     const bx = p.x + p.w / 2 + p.face * m.x, by = p.y + p.h + m.y + (p.crouch ? 18 : 0) + rnd(-1, 1);
     parts.push({ x: p.x + p.w / 2 + p.face * 10, y: p.y + p.h - (p.crouch ? 16 : 34), vx: -p.face * rnd(60, 150), vy: -rnd(160, 260), life: 0.7, max: 0.7, col: CBRASS, size: 3.5, grav: 1100, add: false });
     bullets.push({ x: bx, y: by, vx: p.face * ca * 1150 + (p.aim ? 0 : p.vx * 0.3), vy: sa * 1150, f: true, life: 0.85, r: 6 });
+    if (p.power) for (const da of [-0.2, 0.2]) { const a2 = p.aim + da; bullets.push({ x: bx, y: by, vx: p.face * Math.cos(a2) * 1150, vy: Math.sin(a2) * 1150, f: true, life: 0.6, r: 6, tri: true }); }
     burst(bx, by, 5, '#f2c230', 140, 0.18, 3, 0);
     SFX.shoot();
   }
@@ -1071,6 +1074,8 @@ function updatePlayer(dt) {
       game.keys++; game.score += 1000; SFX.key(); burst(k.x, k.y, 50, '#f2c230', 320, 0.9, 4, 0);
       if (game.keys >= 4) { say('ALL PHASE KEYS FOUND - THE CITADEL DOOR IS OPEN!', 4, '#b07ad8'); openDoor(); }
       else say('PHASE KEY RECOVERED  ' + game.keys + ' / 4', 2.6);
+    } else if (k.kind === 'power') {
+      P.power = 1; game.score += 2500; SFX.key(); burst(k.x, k.y, 60, '#ff6ad8', 340, 0.9, 4, 0); say('SECRET FOUND! TRI-BEAM CARBINE - DON\'T DIE!', 3.2, '#ff8ae0');
     } else {
       P.hp = Math.min(100, P.hp + 35); game.score += 50; SFX.pick(); burst(k.x, k.y, 24, '#7fc241', 200, 0.6, 3, 0);
     }
@@ -1596,6 +1601,8 @@ function updateNades(dt) {
   }
   nades = nades.filter(g => g.t > 0);
 }
+// a target switch only counts as hit while it is on screen
+const onScreen = (x, y) => x > cam.x + 8 && x < cam.x + WVW() - 8 && y > cam.y + 8 && y < cam.y + WVH() - 8;
 function updateBullets(dt) {
   for (const b of bullets) {
     if (b.grav) b.vy += b.grav * dt;
@@ -1603,7 +1610,7 @@ function updateBullets(dt) {
     b.x += b.vx * dt; b.y += b.vy * dt; b.life -= dt;
     if (solid(tileAt(Math.floor(b.x / TS), Math.floor(b.y / TS)))) { b.life = 0; burst(b.x, b.y, 6, b.f ? '#f2c230' : '#e07a2e', 150, 0.25, 3, 0); continue; }
     if (b.f) {
-      for (const sw of PZ.switches) if (sw.mode === 'shoot' && Math.hypot(b.x - (sw.tx + 0.5) * TS, b.y - (sw.ty + 0.5) * TS) < 22) {
+      for (const sw of PZ.switches) if (sw.mode === 'shoot' && onScreen((sw.tx + 0.5) * TS, (sw.ty + 0.5) * TS) && Math.hypot(b.x - (sw.tx + 0.5) * TS, b.y - (sw.ty + 0.5) * TS) < 22) {
         b.life = 0; burst(b.x, b.y, 10, '#ffffff', 200, 0.3, 3, 0);
         if (!sw.on || sw.dur) { if (!sw.on) { SFX.check(); burst((sw.tx + 0.5) * TS, (sw.ty + 0.5) * TS, 20, '#5ef0a0', 220, 0.5, 3, 0); } sw.on = true; sw.timer = sw.dur; }
       }
@@ -1622,6 +1629,11 @@ function updateParts(dt) {
 }
 
 /* ---------------- flow ---------------- */
+function nextLevel() { const pw = P.power; LEVEL = Math.min(5, LEVEL + 1); resetGame(pw ? 'power' : true); state = 'intro'; stT = 0; }
+function useContinue() {
+  const sc = game.score, c = game.cont - 1, nd = game.nades; resetGame(); game.score = sc; game.cont = c; game.nades = Math.max(3, nd);
+  state = 'intro'; stT = 0; musicMode = 'main'; SFX.key();
+}
 function endGame(reason) {
   game.reason = reason; game.lvl = LEVEL;
   if (reason === 'win') { game.bonus = Math.floor(game.time) * 20 + game.lives * 2500; game.score += game.bonus; }
@@ -1653,9 +1665,10 @@ function update(dt) {
   if (state === 'intro') { if (I.startP && stT > 0.4) { state = 'play'; stT = 0; musicMode = 'main'; step = 0; say('LEVEL ' + LEVEL + ' - ' + LV().name, 3); } updateCamera(dt); return; }
   if (state === 'clear') {
     updateParts(dt); if (Math.random() < 0.1) burst(rnd(cam.x, cam.x + WVW()), rnd(cam.y, cam.y + 200), 40, ['#f2c230', '#7fc8e8', '#b07ad8'][Math.random() * 3 | 0], 250, 1, 3, 60);
-    if (I.startP && stT > 1.5) { LEVEL = Math.min(5, LEVEL + 1); resetGame(true); state = 'intro'; stT = 0; }
+    if (I.startP && stT > 1.5) { if (LEVEL < 5) startBonus(); else nextLevel(); }
     return;
   }
+  if (state === 'bonus') { updateBonus(dt); return; }
   if (state === 'ceremony') {
     updateCeremony(dt);
     if (I.startP && stT > 4) { if (stT < CER_END) stT = CER_END; else { state = 'win'; stT = 0; musicMode = 'main'; step = 0; } }
@@ -1682,6 +1695,11 @@ function update(dt) {
   if (state === 'table') { if ((I.leftP || I.rightP) && ONLINE.url) { tableView = tableView === 'local' ? 'online' : 'local'; SFX.shoot(); if (tableView === 'online') fetchOnline(); } if (I.startP && stT > 0.6) { newRank = -1; state = 'title'; stT = 0; musicMode = 'main'; LEVEL = 1; resetGame(); } return; }
   if (state === 'over' || state === 'win') {
     updateParts(dt); if (state === 'win') { if (Math.random() < 0.1) burst(rnd(cam.x, cam.x + WVW()), rnd(cam.y, cam.y + 200), 40, ['#f2c230', '#7fc8e8', '#b07ad8'][Math.random() * 3 | 0], 250, 1, 3, 60); }
+    if (state === 'over' && game.cont > 0) {
+      if (stT > 1 && (I.startP || I.fireP)) { useContinue(); return; }
+      if ((stT > 1 && (I.quitP || I.pauseP)) || stT > 11) { game.cont = 0; stT = 0.2; }
+      return;
+    }
     if (I.startP && stT > 1.5) afterGame();
     return;
   }
@@ -1986,6 +2004,19 @@ function drawKey(k) {
   ctx.restore();
   if (Math.sin(k.t * 4) > 0.3) starburst(x + 13, y - 13, 5, 4, '#fff', 0.3, 0, 1);
 }
+function drawPower(k) {
+  if (k.got) return;
+  // hidden: only shows properly when the captain is close by
+  const d = P ? Math.hypot(k.x - (P.x + P.w / 2), k.y - (P.y + 30)) : 9999, vis = state === 'title' ? 0 : clamp((420 - d) / 220, 0.12, 1);
+  const x = k.x, y = k.y + Math.sin(k.t * 3) * 5;
+  ctx.globalAlpha = vis;
+  ctx.save(); ctx.translate(x, y); ctx.rotate(Math.sin(k.t * 2) * 0.2);
+  ctx.beginPath(); for (let i = 0; i < 10; i++) { const a = i / 10 * Math.PI * 2 - Math.PI / 2, r = i % 2 ? 7 : 16; ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r); } ctx.closePath(); inkFill('#ff6ad8', 2);
+  ctx.fillStyle = '#fff'; for (const a of [-0.35, 0, 0.35]) { ctx.save(); ctx.rotate(a); ctx.fillRect(-1.5, -10, 3, 8); ctx.restore(); }
+  ctx.restore();
+  if (Math.sin(k.t * 5) > 0.4) starburst(x + 14, y - 14, 6, 4, '#fff', 0.3, 0, 1);
+  ctx.globalAlpha = 1;
+}
 function drawEnergy(k) {
   if (k.got) return;
   const x = k.x, y = k.y + Math.sin(k.t * 3) * 4;
@@ -2132,7 +2163,7 @@ function drawWorld() {
   lctx.setTransform(1, 0, 0, 1, 0, 0); lctx.clearRect(0, 0, layer.width, layer.height);
   ctx = lctx; ctx.setTransform(k, 0, 0, k, -ox * k, -oy * k);
   for (const c of checkpoints || []) if (c.x > ox - 100 && c.x < ox + VWW + 100) drawBeacon(c);
-  for (const p of pickups || []) if (p.x > ox - 60 && p.x < ox + VWW + 60) p.kind === 'key' ? drawKey(p) : drawEnergy(p);
+  for (const p of pickups || []) if (p.x > ox - 60 && p.x < ox + VWW + 60) p.kind === 'key' ? drawKey(p) : p.kind === 'power' ? drawPower(p) : drawEnergy(p);
   for (const e of ents || []) {
     if (e.x < ox - 100 || e.x > ox + VWW + 100) continue;
     if (e.type === 'trooper') drawTrooper(e); else if (e.type === 'drone') drawDrone(e); else drawTurret(e);
@@ -2252,6 +2283,8 @@ function drawHUD() {
     ctx.fillStyle = '#000010'; ctx.fillRect(x - 7, y - 9, 14, 19);
     ctx.fillStyle = '#8aa840'; ctx.fillRect(x - 5, y - 4, 10, 12); ctx.fillStyle = '#c4dc70'; ctx.fillRect(x - 4, y - 3, 3, 6); ctx.fillStyle = '#dde4ea'; ctx.fillRect(x - 3, y - 8, 6, 4);
   }
+  if (P.power) { ctx.save(); ctx.translate(782, 22); ctx.beginPath(); for (let i = 0; i < 10; i++) { const a = i / 10 * Math.PI * 2 - Math.PI / 2, r = i % 2 ? 6 : 14; ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r); } ctx.closePath(); ctx.fillStyle = '#ff6ad8'; ctx.fill(); ctx.restore(); }
+  if (game.cont > 0) text('CONT ' + game.cont, 806, 23, 15, '#9ff0ff', 'left');
   // countdown
   const t = Math.max(0, game.time), m = Math.floor(t / 60), s = Math.floor(t % 60);
   const urgent = t < 60, flash = urgent && Math.floor(t * 4) % 2 === 0;
@@ -2382,7 +2415,7 @@ function drawClear() {
   text('TIME BONUS  ' + game.bonus, VW / 2, 340, 24, '#9ff0ff', 'center', 400, HEAD);
   text('SCORE  ' + String(game.score).padStart(7, '0'), VW / 2, 390, 24, INK, 'center', 400, HEAD);
   text('EXTRA LIFE FOR LEVEL ' + (LEVEL + 1) + '!', VW / 2, 440, 20, '#7fc241', 'center', 700);
-  if (stT > 1.5 && Math.floor(stT * 2) % 2 === 0) { panel(VW / 2 - 250, 560, 500, 46, CYEL); text(LEVEL === 4 ? 'PRESS ENTER FOR THE FINAL LEVEL' : 'PRESS ENTER FOR LEVEL ' + (LEVEL + 1), VW / 2, 584, 20, INK, 'center', 700); }
+  if (stT > 1.5 && Math.floor(stT * 2) % 2 === 0) { panel(VW / 2 - 400, 560, 800, 46, CYEL); text('PRESS ENTER FOR THE BONUS ROUND', VW / 2, 584, 20, INK, 'center', 700); }
 }
 function drawEnd() {
   ctx.fillStyle = 'rgba(16,34,58,0.55)'; ctx.fillRect(0, 0, VW, VH);
@@ -2398,7 +2431,122 @@ function drawEnd() {
   }
   text('FINAL SCORE  ' + String(game.score).padStart(7, '0'), VW / 2, 395, 26, INK, 'center', 400, HEAD);
   text('HIGH SCORE  ' + String(hi).padStart(7, '0'), VW / 2, 445, 24, CBLUE, 'center', 400, HEAD);
-  if (stT > 1.5 && Math.floor(stT * 2) % 2 === 0) { panel(VW / 2 - 230, 560, 460, 46, CYEL); text(qualifies(game.score) ? 'PRESS ENTER - NEW HIGH SCORE!' : 'PRESS ENTER TO RETURN TO TITLE', VW / 2, 584, 20, INK, 'center', 700); }
+  if (state === 'over' && game.cont > 0) {
+    const n = Math.max(0, Math.ceil(11 - stT));
+    panel(VW / 2 - 480, 528, 960, 172, CYEL);
+    text('CONTINUE?  ' + Math.min(10, n), VW / 2, 562, 20, CRED, 'center', 700);
+    text('ENTER - RESTART LEVEL ' + LEVEL + '  (' + game.cont + ' LEFT)', VW / 2, 612, 16, INK, 'center', 700);
+    text('Q - GIVE UP', VW / 2, 660, 16, '#5a4a40', 'center', 700);
+  } else if (stT > 1.5 && Math.floor(stT * 2) % 2 === 0) { panel(VW / 2 - 230, 560, 460, 46, CYEL); text(qualifies(game.score) ? 'PRESS ENTER - NEW HIGH SCORE!' : 'PRESS ENTER TO RETURN TO TITLE', VW / 2, 584, 20, INK, 'center', 700); }
+}
+/* ---------------- bonus round: SUPPLY RUN ---------------- */
+const SR_TIME = 25, SR_NEED = 10;
+let SR = null;
+function startBonus() {
+  SR = { phase: 'ready', t: 0, time: SR_TIME, got: 0, ship: { x: 220, y: VH / 2, inv: 0, fcd: 0 }, rocks: [], cells: [], shots: [], fx: [], rockCd: 1, cellCd: 0.6, result: '' ,
+    stars: Array.from({ length: 90 }, () => ({ x: rnd(0, VW), y: rnd(50, VH), z: rnd(0.2, 1) })) };
+  state = 'bonus'; stT = 0; musicMode = 'boss'; step = 0;
+}
+function srBurst(x, y, n, col, spd, life) { for (let i = 0; i < n; i++) { const a = rnd(0, 7), v = rnd(0.2, 1) * spd; SR.fx.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: life * rnd(0.5, 1), col }); } }
+function updateBonus(dt) {
+  const S = SR; S.t += dt;
+  for (const st of S.stars) { st.x -= (S.phase === 'run' ? 520 : 140) * st.z * dt; if (st.x < 0) { st.x += VW; st.y = rnd(50, VH); } }
+  for (const f of S.fx) { f.x += f.vx * dt; f.y += f.vy * dt; f.vx *= 0.97; f.vy *= 0.97; f.life -= dt; }
+  S.fx = S.fx.filter(f => f.life > 0);
+  if (S.phase === 'ready') { if ((I.startP || I.fireP) && S.t > 0.6 || S.t > 6) { S.phase = 'run'; S.t = 0; SFX.check(); } return; }
+  if (S.phase === 'done') { if (I.startP && S.t > 1.2) { musicMode = 'main'; step = 0; nextLevel(); } return; }
+  const sh = S.ship, dx = (I.right ? 1 : 0) - (I.left ? 1 : 0), dy = (I.down ? 1 : 0) - (I.up ? 1 : 0);
+  sh.x = clamp(sh.x + dx * 460 * dt, 60, VW - 120); sh.y = clamp(sh.y + dy * 430 * dt, 90, VH - 50); sh.tilt = dy;
+  sh.inv -= dt; sh.fcd -= dt;
+  if (I.fire && sh.fcd <= 0) { sh.fcd = 0.16; S.shots.push({ x: sh.x + 58, y: sh.y + 4 }); SFX.shoot(); }
+  S.time -= dt;
+  const hard = 1 + (LEVEL - 1) * 0.25;
+  S.rockCd -= dt; if (S.rockCd <= 0) { S.rockCd = rnd(0.35, 0.8) / hard; const r = rnd(20, 46); S.rocks.push({ x: VW + 60, y: rnd(90, VH - 40), r, vx: -rnd(260, 420) * hard, vy: rnd(-40, 40), rot: 0, spin: rnd(-2, 2), hp: r > 36 ? 3 : r > 27 ? 2 : 1, flash: 0, seed: Math.random() * 99 }); }
+  S.cellCd -= dt; if (S.cellCd <= 0 && S.time > 1.5) { S.cellCd = rnd(1.05, 1.45); S.cells.push({ x: VW + 40, y: rnd(110, VH - 60), vx: -rnd(240, 320), t: rnd(0, 6), wob: rnd(30, 70) }); }
+  for (const b of S.shots) b.x += 1300 * dt;
+  for (const r of S.rocks) { r.x += r.vx * dt; r.y += r.vy * dt; if (r.y < 70 + r.r || r.y > VH - r.r) r.vy *= -1; r.rot += r.spin * dt; r.flash -= dt;
+    for (const b of S.shots) if (!b.dead && Math.hypot(b.x - r.x, b.y - r.y) < r.r + 6) { b.dead = true; r.flash = 0.08; if (--r.hp <= 0) { r.dead = true; game.score += 50; srBurst(r.x, r.y, 22, '#b08a6a', 260, 0.6); srBurst(r.x, r.y, 10, '#f2c230', 200, 0.4); SFX.boom(); } }
+    if (!r.dead && sh.inv <= 0 && Math.hypot(sh.x + 10 - r.x, sh.y - r.y) < r.r + 22) {
+      sh.inv = 1.3; r.dead = true; SFX.hurt(); srBurst(r.x, r.y, 20, '#b08a6a', 260, 0.6);
+      if (S.got > 0) { S.got--; S.cells.push({ x: sh.x, y: sh.y, vx: -200, t: 0, wob: 20, lost: true }); }
+    } }
+  for (const c of S.cells) { c.t += dt; c.x += c.vx * dt; c.yy = c.y + Math.sin(c.t * 2.5) * c.wob;
+    if (!c.lost && !c.dead && Math.hypot(sh.x + 10 - c.x, sh.y - c.yy) < 50) { c.dead = true; S.got++; game.score += 200; SFX.pick(); srBurst(c.x, c.yy, 18, '#7ff0ff', 220, 0.5); } }
+  S.rocks = S.rocks.filter(r => !r.dead && r.x > -80); S.cells = S.cells.filter(c => !c.dead && c.x > -60); S.shots = S.shots.filter(b => !b.dead && b.x < VW + 20);
+  if (S.got >= SR_NEED && !S.passed) { S.passed = true; SFX.key(); }
+  if (S.time <= 0) {
+    S.time = 0; S.phase = 'done'; S.t = 0;
+    if (S.got >= SR_NEED) { if (game.cont < 3) { game.cont++; S.result = 'cont'; } else { game.score += 5000; S.result = 'max'; } SFX.key(); }
+    else S.result = 'fail';
+  }
+}
+function drawShuttle(x, y, tilt, t) {
+  ctx.save(); ctx.translate(x, y); ctx.rotate(tilt * 0.12); ctx.lineJoin = 'round';
+  const fl = 18 + Math.sin(t * 40) * 6;   // engine flame
+  ctx.beginPath(); ctx.moveTo(-44, -8); ctx.lineTo(-44 - fl, 0); ctx.lineTo(-44, 8); ctx.closePath(); ctx.fillStyle = '#ff8a2a'; ctx.fill();
+  ctx.beginPath(); ctx.moveTo(-44, -4); ctx.lineTo(-44 - fl * 0.55, 0); ctx.lineTo(-44, 4); ctx.closePath(); ctx.fillStyle = '#fff6a0'; ctx.fill();
+  ctx.beginPath(); ctx.moveTo(-30, 6); ctx.lineTo(-6, 6); ctx.lineTo(-22, 30); ctx.lineTo(-38, 30); ctx.closePath(); inkFill('#6a7a4a', 2);   // lower fin
+  ctx.beginPath(); ctx.moveTo(-46, -12); ctx.lineTo(20, -14); ctx.quadraticCurveTo(58, -10, 66, 4); ctx.lineTo(20, 14); ctx.lineTo(-46, 12); ctx.closePath(); inkFill('#e8e0c8', 2.4); // hull
+  ctx.fillStyle = CRED; ctx.fillRect(-44, 1, 84, 5);
+  ctx.beginPath(); ctx.moveTo(-40, -12); ctx.lineTo(-30, -32); ctx.lineTo(-16, -32); ctx.lineTo(-14, -12); ctx.closePath(); inkFill('#6a7a4a', 2);  // tail fin
+  ctx.beginPath(); ctx.moveTo(8, -13); ctx.quadraticCurveTo(26, -28, 44, -8); ctx.closePath(); inkFill('#7fc8e8', 2);  // canopy
+  ctx.beginPath(); ctx.arc(22, -15, 5, 0, 7); inkFill('#e2c25a', 1);  // blond pilot
+  ctx.fillStyle = 'rgba(255,255,255,0.6)'; ctx.fillRect(28, -20, 8, 3);
+  rr(ctx, -48, -9, 8, 18, 3); inkFill('#4a4a52', 2);
+  ctx.restore();
+}
+function drawRock(r) {
+  ctx.save(); ctx.translate(r.x, r.y); ctx.rotate(r.rot);
+  ctx.beginPath(); for (let i = 0; i < 9; i++) { const a = i / 9 * Math.PI * 2, k = 0.78 + 0.22 * Math.sin(r.seed + i * 2.3); ctx.lineTo(Math.cos(a) * r.r * k, Math.sin(a) * r.r * k); } ctx.closePath();
+  inkFill(r.flash > 0 ? '#ffffff' : '#8a6a52', 2.4);
+  ctx.fillStyle = '#5a4434'; ctx.beginPath(); ctx.arc(r.r * 0.25, r.r * 0.2, r.r * 0.22, 0, 7); ctx.fill(); ctx.beginPath(); ctx.arc(-r.r * 0.3, -r.r * 0.25, r.r * 0.15, 0, 7); ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,0.25)'; ctx.fillRect(-r.r * 0.5, -r.r * 0.6, r.r * 0.5, r.r * 0.14);
+  ctx.restore();
+}
+function drawCell(c) {
+  const y = c.yy ?? c.y; ctx.globalAlpha = c.lost ? 0.45 : 1;
+  ctx.save(); ctx.translate(c.x, y); ctx.rotate(Math.sin(c.t * 3) * 0.3);
+  ctx.fillStyle = 'rgba(127,240,255,0.25)'; ctx.beginPath(); ctx.arc(0, 0, 26 + Math.sin(c.t * 6) * 3, 0, 7); ctx.fill();
+  rr(ctx, -10, -18, 20, 36, 8); inkFill('#3ad0e8', 2);
+  ctx.fillStyle = '#d8ffff'; ctx.fillRect(-3, -12, 6, 24);
+  ctx.beginPath(); ctx.rect(-11, -21, 22, 5); inkFill('#c0c8d0', 1.5); ctx.beginPath(); ctx.rect(-11, 16, 22, 5); inkFill('#c0c8d0', 1.5);
+  ctx.restore(); ctx.globalAlpha = 1;
+}
+function drawBonus() {
+  const S = SR;
+  ctx.fillStyle = '#060a20'; ctx.fillRect(0, 0, VW, VH);
+  ctx.fillStyle = '#1a1446'; ctx.beginPath(); ctx.arc(VW - 220, 520, 260, 0, 7); ctx.fill();   // distant planet
+  ctx.fillStyle = '#2a2266'; ctx.beginPath(); ctx.arc(VW - 260, 480, 200, 0, 7); ctx.fill();
+  for (const st of S.stars) { ctx.fillStyle = st.z > 0.7 ? '#ffffff' : st.z > 0.4 ? '#9fb0e0' : '#4a5a90'; const w = S.phase === 'run' ? 2 + st.z * 14 : 3; ctx.fillRect(st.x, st.y, w, 3); }
+  for (const c of S.cells) drawCell(c);
+  for (const r of S.rocks) drawRock(r);
+  ctx.fillStyle = CYEL; for (const b of S.shots) { rr(ctx, b.x - 12, b.y - 3, 24, 6, 3); inkFill(CYEL, 1.5); }
+  const sh = S.ship;
+  if (!(sh.inv > 0 && Math.floor(sh.inv * 14) % 2)) drawShuttle(sh.x, sh.y + Math.sin(S.t * 3) * 3, sh.tilt || 0, S.t);
+  for (const f of S.fx) { ctx.fillStyle = f.col; ctx.fillRect(f.x - 3, f.y - 3, 6, 6); }
+  // HUD strip
+  ctx.fillStyle = 'rgba(0,0,16,0.7)'; ctx.fillRect(0, 0, VW, 44);
+  text('SUPPLY RUN', 24, 23, 15, CYEL, 'left');
+  text('FUEL CELLS ' + S.got + ' / ' + SR_NEED, VW / 2 - 90, 23, 15, S.got >= SR_NEED ? '#7fff9a' : '#7ff0ff', 'center');
+  text('TIME ' + Math.ceil(S.time), VW - 430, 23, 15, S.time < 6 ? '#ff6060' : '#ffffff', 'left');
+  text('CONT ' + game.cont + '/3', VW - 24, 23, 15, '#9ff0ff', 'right');
+  if (S.phase === 'ready') {
+    panel(VW / 2 - 560, 130, 1120, 420, CYEL);
+    text('BONUS ROUND', VW / 2, 185, 40, CRED, 'center', 400, HEAD, INK, 8);
+    text('SUPPLY RUN', VW / 2, 245, 18, INK, 'center', 700);
+    text('ARROWS FLY THE SHUTTLE. FIRE BLASTS ROCKS.', VW / 2, 300, 16, INK, 'center', 700);
+    text('GRAB ' + SR_NEED + ' FUEL CELLS IN ' + SR_TIME + ' SECONDS', VW / 2, 340, 16, INK, 'center', 700);
+    text('TO EARN A CONTINUE (MAX 3).', VW / 2, 380, 16, INK, 'center', 700);
+    text('A ROCK HIT MAKES YOU DROP A CELL.', VW / 2, 420, 16, '#5a4a40', 'center', 700);
+    if (Math.floor(S.t * 2) % 2 === 0) text('PRESS ENTER TO LAUNCH', VW / 2, 495, 18, CRED, 'center', 700);
+  } else if (S.phase === 'done') {
+    panel(VW / 2 - 560, 180, 1120, 280, CYEL);
+    const ok = S.result !== 'fail';
+    text(ok ? 'SUPPLY RUN COMPLETE!' : 'NOT ENOUGH FUEL!', VW / 2, 235, 36, ok ? '#2a8a3a' : CRED, 'center', 400, HEAD, INK, 6);
+    text('FUEL CELLS  ' + S.got + ' / ' + SR_NEED, VW / 2, 300, 22, INK, 'center', 400, HEAD);
+    text(S.result === 'cont' ? 'CONTINUE EARNED!  YOU HAVE ' + game.cont + ' / 3' : S.result === 'max' ? 'CONTINUES FULL - 5000 POINT BONUS!' : 'NO CONTINUE THIS TIME', VW / 2, 352, 18, ok ? CBLUE : '#5a4a40', 'center', 700);
+    if (S.t > 1.2 && Math.floor(S.t * 2) % 2 === 0) text(LEVEL === 4 ? 'PRESS ENTER FOR THE FINAL LEVEL' : 'PRESS ENTER FOR LEVEL ' + (LEVEL + 1), VW / 2, 415, 18, CRED, 'center', 700);
+  } else if (S.passed && S.t % 1 < 0.6) text('TARGET REACHED - KEEP GOING!', VW / 2, 80, 16, '#7fff9a', 'center', 700);
 }
 /* ---------------- victory ceremony ---------------- */
 const CER_END = 12;
@@ -2518,8 +2666,9 @@ function render() {
   ctx = lowX;
   ctx.setTransform(SC, 0, 0, SC, 0, 0);
   ctx.imageSmoothingEnabled = true;
-  drawWorld();
-  if (state === 'title') drawTitle();
+  if (state === 'bonus') drawBonus(); else drawWorld();
+  if (state === 'bonus') { }
+  else if (state === 'title') drawTitle();
   else if (state === 'intro') drawIntro();
   else if (state === 'ceremony') drawCeremony();
   else {
