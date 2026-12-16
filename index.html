@@ -84,7 +84,7 @@ function pollInput() {
   const p = pq;
   let jumpP = p.Space || p.KeyZ || p.ArrowUp || p.KeyW || p.KeyK;
   let fireP = p.KeyX || p.KeyJ || p.ControlLeft || p.ControlRight || p.KeyL;
-  let nadeP = p.KeyG || p.KeyC || p.KeyV, quitP = p.KeyQ; I.lvP = I.lvP || (p.Digit2 || p.Numpad2 ? 2 : p.Digit3 || p.Numpad3 ? 3 : p.Digit4 || p.Numpad4 ? 4 : p.Digit5 || p.Numpad5 ? 5 : 0);
+  let nadeP = p.KeyG || p.KeyC || p.KeyV, quitP = p.KeyQ;
   let startP = p.Enter || p.Space || p.NumpadEnter, pauseP = p.KeyP || p.Escape;
   let muteP = p.KeyM, crtP = p.KeyR, fullP = p.KeyF;
   let pads = []; try { pads = navigator.getGamepads ? navigator.getGamepads() || [] : []; } catch (e) { }
@@ -854,8 +854,32 @@ hi = Math.max(hi, TABLE[0].s);
 let nameBuf = ['A', 'A', 'A'], nameCur = 0, newRank = -1;
 const qualifies = sc => sc > 0 && (TABLE.length < 10 || sc > TABLE[TABLE.length - 1].s);
 function saveTable() { try { localStorage.setItem('nv_table', JSON.stringify(TABLE)); localStorage.setItem('nv_hi', hi); } catch (e) { } }
+/* ---------------- online high scores (shared score service; set ONLINE.url and ONLINE.key to switch on) ---------------- */
+const ONLINE = { url: '', key: '' };
+let ONLINE_TABLE = [], onlineState = ONLINE.url ? 'loading' : 'off', onlineMine = null, tableView = 'local';
+function onlineHeaders() { return { apikey: ONLINE.key, Authorization: 'Bearer ' + ONLINE.key, 'Content-Type': 'application/json' }; }
+function fetchOnline() {
+  if (!ONLINE.url) return;
+  if (onlineState !== 'ok') onlineState = 'loading';
+  try {
+    fetch(ONLINE.url + '/rest/v1/scores?select=name,score,level&order=score.desc&limit=10', { headers: onlineHeaders() })
+      .then(r => r.ok ? r.json() : Promise.reject(r.status))
+      .then(rows => { ONLINE_TABLE = rows.map(r => ({ n: String(r.name).toUpperCase().replace(/[^A-Z .!]/g, '').slice(0, 3) || '???', s: r.score | 0, l: r.level | 0 })); onlineState = 'ok'; })
+      .catch(() => { onlineState = 'error'; });
+  } catch (e) { onlineState = 'error'; }
+}
+function submitOnline(e) {
+  if (!ONLINE.url || !onlineQualifies(e.s)) return;
+  onlineMine = { n: e.n, s: e.s };
+  try {
+    fetch(ONLINE.url + '/rest/v1/scores', { method: 'POST', headers: { ...onlineHeaders(), Prefer: 'return=minimal' }, body: JSON.stringify({ name: e.n, score: e.s, level: e.l }) })
+      .then(() => fetchOnline()).catch(() => { onlineState = 'error'; });
+  } catch (err) { onlineState = 'error'; }
+}
+const onlineQualifies = sc => !!ONLINE.url && sc > 0 && (onlineState !== 'ok' || ONLINE_TABLE.length < 10 || sc > ONLINE_TABLE[ONLINE_TABLE.length - 1].s);
+fetchOnline();
 function afterGame() {
-  if (qualifies(game.score)) { state = 'name'; stT = 0; nameBuf = ['A', 'A', 'A']; nameCur = 0; SFX.key(); }
+  if (qualifies(game.score) || onlineQualifies(game.score)) { state = 'name'; stT = 0; nameBuf = ['A', 'A', 'A']; nameCur = 0; SFX.key(); }
   else { state = 'title'; stT = 0; musicMode = 'main'; LEVEL = 1; resetGame(); }
 }
 const cam = { x: 0, y: 0, shake: 0, z: 1.75 };
@@ -1616,9 +1640,10 @@ function updateCamera(dt, follow = true) {
 function update(dt) {
   stT += dt;
   if (state === 'title') {
+    if (stT < 0.01 || (Math.floor(stT / 7) % 3 === 2 && Math.floor((stT - dt) / 7) % 3 === 1)) fetchOnline();
     cam.z = ZOOM_PLAY; cam.x = (Math.sin(stT * 0.05) * 0.5 + 0.5) * (MW * TS - WVW()); cam.y = MH * TS - WVH() - 60;
     for (const c of pickups) c.t += dt;
-    if ((I.startP || I.lvP) && stT > 0.3) { LEVEL = I.lvP || 1; resetGame(); state = 'intro'; stT = 0; }
+    if (I.startP && stT > 0.3) { LEVEL = 1; resetGame(); state = 'intro'; stT = 0; }
     return;
   }
   if (state === 'intro') { if (I.startP && stT > 0.4) { state = 'play'; stT = 0; musicMode = 'main'; step = 0; say('LEVEL ' + LEVEL + ' - ' + LV().name, 3); } updateCamera(dt); return; }
@@ -1646,11 +1671,11 @@ function update(dt) {
     if (I.startP && stT > 0.4) {
       const e = { n: nameBuf.join(''), s: game.score, l: game.lvl || LEVEL };
       TABLE.push(e); TABLE.sort((a, b) => b.s - a.s); TABLE = TABLE.slice(0, 10); newRank = TABLE.indexOf(e);
-      hi = Math.max(hi, TABLE[0].s); saveTable(); SFX.key(); state = 'table'; stT = 0;
+      hi = Math.max(hi, TABLE[0].s); saveTable(); SFX.key(); submitOnline(e); tableView = newRank >= 0 || !ONLINE.url ? 'local' : 'online'; state = 'table'; stT = 0;
     }
     return;
   }
-  if (state === 'table') { if (I.startP && stT > 0.6) { newRank = -1; state = 'title'; stT = 0; musicMode = 'main'; LEVEL = 1; resetGame(); } return; }
+  if (state === 'table') { if ((I.leftP || I.rightP) && ONLINE.url) { tableView = tableView === 'local' ? 'online' : 'local'; SFX.shoot(); if (tableView === 'online') fetchOnline(); } if (I.startP && stT > 0.6) { newRank = -1; state = 'title'; stT = 0; musicMode = 'main'; LEVEL = 1; resetGame(); } return; }
   if (state === 'over' || state === 'win') {
     updateParts(dt); if (state === 'win') { if (Math.random() < 0.1) burst(rnd(cam.x, cam.x + WVW()), rnd(cam.y, cam.y + 200), 40, ['#f2c230', '#7fc8e8', '#b07ad8'][Math.random() * 3 | 0], 250, 1, 3, 60); }
     if (I.startP && stT > 1.5) afterGame();
@@ -2256,12 +2281,12 @@ function drawTitle() {
   const pulse = Math.floor(stT * 2.5) % 2 === 0;
   panel(VW / 2 - 380, 288, 760, 46, '#fff');
   text('PRESS ENTER OR SPACE TO START', VW / 2, 311, 22, pulse ? CRED : CYEL, 'center', 700);
-  if (Math.floor(stT / 7) % 2 === 1) { drawTable(VW / 2 - 370, 344, 740, 286, 6, false); text('HIGH SCORE  ' + String(hi).padStart(7, '0'), VW / 2, 650, 24, CYEL, 'center', 400, HEAD, INK, 6); text('PRESS 2 TO 5 TO START ON A LATER LEVEL', VW / 2, 690, 13, INK, 'center', 700); return; }
+  const page = Math.floor(stT / 7) % (ONLINE.url ? 3 : 2);
+  if (page > 0) { drawTable(VW / 2 - 370, 344, 740, 286, 6, false, page === 2 ? 'online' : 'local'); text('HIGH SCORE  ' + String(hi).padStart(7, '0'), VW / 2, 650, 24, CYEL, 'center', 400, HEAD, INK, 6); return; }
   panel(VW / 2 - 370, 344, 740, 286);
   const C = [['MOVE', 'ARROWS / A D'], ['JUMP', 'SPACE / UP / Z'], ['FIRE', 'X / J / CTRL'], ['GRENADE', 'G / C'], ['CROUCH', 'DOWN / S'], ['DROP DOWN', 'DOWN + JUMP'], ['PAUSE / QUIT', 'P THEN Q'], ['MUTE FULL LINES', 'M / F / R']];
   C.forEach(([a, b], i) => { text(a, VW / 2 - 340, 370 + i * 34, 15, CYEL, 'left', 700); text(b, VW / 2 + 340, 370 + i * 34, 15, INK, 'right', 700); });
   text('HIGH SCORE  ' + String(hi).padStart(7, '0'), VW / 2, 650, 24, CYEL, 'center', 400, HEAD, INK, 6);
-  text('PRESS 2 TO 5 TO START ON A LATER LEVEL', VW / 2, 690, 13, INK, 'center', 700);
 }
 function drawIntro() {
   ctx.fillStyle = 'rgba(16,34,58,0.7)'; ctx.fillRect(0, 0, VW, VH);
@@ -2305,19 +2330,25 @@ function drawIntro() {
   });
   if (Math.floor(stT * 2) % 2 === 0) { panel(VW / 2 - 240, 598, 480, 46, CYEL); text('PRESS ENTER OR SPACE TO LAUNCH', VW / 2, 622, 21, INK, 'center', 700); }
 }
-function drawTable(x, y, w, h, rows, big) {
+function drawTable(x, y, w, h, rows, big, view = 'local') {
   panel(x, y, w, h);
-  text('HIGH SCORES', x + w / 2, y + 34, big ? 40 : 20, CYEL, 'center', 400, HEAD, INK, 6);
+  const on = view === 'online', T = on ? ONLINE_TABLE : TABLE;
+  text(on ? 'ONLINE HIGH SCORES' : ONLINE.url ? 'LOCAL HIGH SCORES' : 'HIGH SCORES', x + w / 2, y + 34, big ? 36 : 20, on ? '#9ff0ff' : CYEL, 'center', 400, HEAD, INK, 6);
   const top = y + (big ? 96 : 72), gap = big ? 46 : 36;
-  for (let i = 0; i < Math.min(rows, TABLE.length); i++) {
-    const e = TABLE[i], yy = top + i * gap, hl = i === newRank && Math.floor(stT * 4) % 2 === 0;
+  if (on && onlineState !== 'ok') {
+    const m = onlineState === 'off' ? ['THE ONLINE TABLE IS NOT', 'SWITCHED ON YET'] : onlineState === 'loading' ? ['LOADING ONLINE SCORES...'] : ['CAN\'T REACH THE ONLINE TABLE', 'CHECK YOUR INTERNET CONNECTION'];
+    m.forEach((l, i) => text(l, x + w / 2, y + h / 2 - 20 + i * 36, 15, '#c8d0ff', 'center', 700));
+  }
+  if (on && onlineState === 'ok' && !T.length) text('NO SCORES YET - BE THE FIRST!', x + w / 2, y + h / 2, 15, '#c8d0ff', 'center', 700);
+  for (let i = 0; i < Math.min(rows, on && onlineState !== 'ok' ? 0 : T.length); i++) {
+    const e = T[i], yy = top + i * gap, mine = on ? onlineMine && e.n === onlineMine.n && e.s === onlineMine.s : i === newRank, hl = mine && Math.floor(stT * 4) % 2 === 0;
     const col = hl ? '#ffffff' : i === 0 ? CYEL : i < 3 ? '#9ff0ff' : '#c8d0ff';
     text(String(i + 1).padStart(2, ' ') + '.', x + 40, yy, 15, col, 'left', 700);
     text(e.n, x + 140, yy, 15, col, 'left', 700);
     text('L' + (e.l || 1), x + w / 2 + 20, yy, 15, col, 'center', 700);
     text(String(e.s).padStart(7, '0'), x + w - 40, yy, 15, col, 'right', 700);
   }
-  if (big && stT > 0.6) text('PRESS ENTER', x + w / 2, y + h - 30, 15, Math.floor(stT * 2) % 2 ? CYEL : '#ffffff', 'center', 700);
+  if (big && stT > 0.6) text(ONLINE.url ? 'LEFT / RIGHT - LOCAL / ONLINE    ENTER - DONE' : 'PRESS ENTER', x + w / 2, y + h - 30, 15, Math.floor(stT * 2) % 2 ? CYEL : '#ffffff', 'center', 700);
 }
 function drawNameEntry() {
   ctx.fillStyle = 'rgba(16,34,58,0.6)'; ctx.fillRect(0, 0, VW, VH);
@@ -2487,7 +2518,7 @@ function render() {
     if (state === 'over' || state === 'win') drawEnd();
     if (state === 'clear') drawClear();
     if (state === 'name') drawNameEntry();
-    if (state === 'table') { ctx.fillStyle = 'rgba(16,34,58,0.6)'; ctx.fillRect(0, 0, VW, VH); drawTable(VW / 2 - 420, 70, 840, 580, 10, true); }
+    if (state === 'table') { ctx.fillStyle = 'rgba(16,34,58,0.6)'; ctx.fillRect(0, 0, VW, VH); drawTable(VW / 2 - 420, 70, 840, 580, 10, true, tableView); }
   }
   if (muted) text('MUTED', VW - 30, VH - 30, 14, INK, 'right', 400, HEAD);
   if (!document.hasFocus() && state !== 'pause') { panel(VW / 2 - 300, VH - 96, 600, 56, CYEL); text('CLICK HERE TO PLAY', VW / 2, VH - 68, 22, INK, 'center', 700); }
@@ -2512,7 +2543,7 @@ function frame(now) {
   if (I.crtP) crt = !crt;
   if (I.fullP) { if (!document.fullscreenElement) document.documentElement.requestFullscreen && document.documentElement.requestFullscreen().catch(() => { }); else document.exitFullscreen(); }
   acc += d;
-  while (acc >= DT) { update(DT); acc -= DT; I.jumpP = I.fireP = I.startP = I.pauseP = I.nadeP = I.quitP = false; I.lvP = 0; I.letter = null; I.backP = I.upP = I.downP = I.leftP = I.rightP = false; }
+  while (acc >= DT) { update(DT); acc -= DT; I.jumpP = I.fireP = I.startP = I.pauseP = I.nadeP = I.quitP = false; I.letter = null; I.backP = I.upP = I.downP = I.leftP = I.rightP = false; }
   render(); musicTick();
   requestAnimationFrame(frame);
 }
