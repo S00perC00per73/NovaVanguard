@@ -1044,7 +1044,7 @@ function updatePlayer(dt) {
   }
   if (I.nadeP && game.nades > 0) {
     game.nades--; SFX.jump();
-    nades.push({ x: p.x + p.w / 2 + p.face * 14, y: p.y + p.h - (p.crouch ? 30 : 50), vx: p.face * 430 + p.vx * 0.4, vy: p.crouch ? -300 : -800, t: 1.5, spin: 0 });
+    nades.push({ x: p.x + p.w / 2 + p.face * 14, y: p.y + p.h - (p.crouch ? 30 : 50), vx: p.face * 250 + p.vx * 0.3, vy: p.crouch ? -260 : -760, t: 1.5, spin: 0 });
   }
   p.anim += dt * (p.ground ? Math.abs(p.vx) / 340 : 0.3);
   if (p.inv > 0) p.inv -= dt;
