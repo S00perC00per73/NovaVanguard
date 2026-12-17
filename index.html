@@ -2440,7 +2440,7 @@ function drawEnd() {
   } else if (stT > 1.5 && Math.floor(stT * 2) % 2 === 0) { panel(VW / 2 - 230, 560, 460, 46, CYEL); text(qualifies(game.score) ? 'PRESS ENTER - NEW HIGH SCORE!' : 'PRESS ENTER TO RETURN TO TITLE', VW / 2, 584, 20, INK, 'center', 700); }
 }
 /* ---------------- bonus round: SUPPLY RUN ---------------- */
-const SR_TIME = 25, SR_NEED = 10;
+const SR_TIME = 25, SR_NEED = 11;
 let SR = null;
 function startBonus() {
   SR = { phase: 'ready', t: 0, time: SR_TIME, got: 0, ship: { x: 220, y: VH / 2, inv: 0, fcd: 0 }, rocks: [], cells: [], shots: [], fx: [], rockCd: 1, cellCd: 0.6, result: '' ,
@@ -2461,17 +2461,17 @@ function updateBonus(dt) {
   if (I.fire && sh.fcd <= 0) { sh.fcd = 0.16; S.shots.push({ x: sh.x + 58, y: sh.y + 4 }); SFX.shoot(); }
   S.time -= dt;
   const hard = 1 + (LEVEL - 1) * 0.25;
-  S.rockCd -= dt; if (S.rockCd <= 0) { S.rockCd = rnd(0.35, 0.8) / hard; const r = rnd(20, 46); S.rocks.push({ x: VW + 60, y: rnd(90, VH - 40), r, vx: -rnd(260, 420) * hard, vy: rnd(-40, 40), rot: 0, spin: rnd(-2, 2), hp: r > 36 ? 3 : r > 27 ? 2 : 1, flash: 0, seed: Math.random() * 99 }); }
-  S.cellCd -= dt; if (S.cellCd <= 0 && S.time > 1.5) { S.cellCd = rnd(1.05, 1.45); S.cells.push({ x: VW + 40, y: rnd(110, VH - 60), vx: -rnd(240, 320), t: rnd(0, 6), wob: rnd(30, 70) }); }
+  S.rockCd -= dt; if (S.rockCd <= 0) { S.rockCd = rnd(0.22, 0.5) / hard; const r = rnd(22, 50); S.rocks.push({ x: VW + 60, y: Math.random() < 0.35 ? clamp(S.ship.y + rnd(-60, 60), 90, VH - 40) : rnd(90, VH - 40), r, vx: -rnd(330, 540) * hard, vy: rnd(-90, 90), rot: 0, spin: rnd(-2, 2), hp: r > 36 ? 3 : r > 27 ? 2 : 1, flash: 0, seed: Math.random() * 99 }); }
+  S.cellCd -= dt; if (S.cellCd <= 0 && S.time > 1.5) { S.cellCd = rnd(1.2, 1.6); S.cells.push({ x: VW + 40, y: rnd(130, VH - 80), vx: -rnd(300, 420), t: rnd(0, 6), wob: rnd(50, 110) }); }
   for (const b of S.shots) b.x += 1300 * dt;
   for (const r of S.rocks) { r.x += r.vx * dt; r.y += r.vy * dt; if (r.y < 70 + r.r || r.y > VH - r.r) r.vy *= -1; r.rot += r.spin * dt; r.flash -= dt;
     for (const b of S.shots) if (!b.dead && Math.hypot(b.x - r.x, b.y - r.y) < r.r + 6) { b.dead = true; r.flash = 0.08; if (--r.hp <= 0) { r.dead = true; game.score += 50; srBurst(r.x, r.y, 22, '#b08a6a', 260, 0.6); srBurst(r.x, r.y, 10, '#f2c230', 200, 0.4); SFX.boom(); } }
     if (!r.dead && sh.inv <= 0 && Math.hypot(sh.x + 10 - r.x, sh.y - r.y) < r.r + 22) {
       sh.inv = 1.3; r.dead = true; SFX.hurt(); srBurst(r.x, r.y, 20, '#b08a6a', 260, 0.6);
-      if (S.got > 0) { S.got--; S.cells.push({ x: sh.x, y: sh.y, vx: -200, t: 0, wob: 20, lost: true }); }
+      for (let k = 0; k < 2 && S.got > 0; k++) { S.got--; S.cells.push({ x: sh.x - k * 30, y: sh.y, vx: -200, t: 0, wob: 20, lost: true }); }
     } }
   for (const c of S.cells) { c.t += dt; c.x += c.vx * dt; c.yy = c.y + Math.sin(c.t * 2.5) * c.wob;
-    if (!c.lost && !c.dead && Math.hypot(sh.x + 10 - c.x, sh.y - c.yy) < 50) { c.dead = true; S.got++; game.score += 200; SFX.pick(); srBurst(c.x, c.yy, 18, '#7ff0ff', 220, 0.5); } }
+    if (!c.lost && !c.dead && Math.hypot(sh.x + 10 - c.x, sh.y - c.yy) < 42) { c.dead = true; S.got++; game.score += 200; SFX.pick(); srBurst(c.x, c.yy, 18, '#7ff0ff', 220, 0.5); } }
   S.rocks = S.rocks.filter(r => !r.dead && r.x > -80); S.cells = S.cells.filter(c => !c.dead && c.x > -60); S.shots = S.shots.filter(b => !b.dead && b.x < VW + 20);
   if (S.got >= SR_NEED && !S.passed) { S.passed = true; SFX.key(); }
   if (S.time <= 0) {
@@ -2537,7 +2537,7 @@ function drawBonus() {
     text('ARROWS FLY THE SHUTTLE. FIRE BLASTS ROCKS.', VW / 2, 300, 16, INK, 'center', 700);
     text('GRAB ' + SR_NEED + ' FUEL CELLS IN ' + SR_TIME + ' SECONDS', VW / 2, 340, 16, INK, 'center', 700);
     text('TO EARN A CONTINUE (MAX 3).', VW / 2, 380, 16, INK, 'center', 700);
-    text('A ROCK HIT MAKES YOU DROP A CELL.', VW / 2, 420, 16, '#5a4a40', 'center', 700);
+    text('A ROCK HIT MAKES YOU DROP 2 CELLS.', VW / 2, 420, 16, '#5a4a40', 'center', 700);
     if (Math.floor(S.t * 2) % 2 === 0) text('PRESS ENTER TO LAUNCH', VW / 2, 495, 18, CRED, 'center', 700);
   } else if (S.phase === 'done') {
     panel(VW / 2 - 560, 180, 1120, 280, CYEL);
