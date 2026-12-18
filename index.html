@@ -1153,6 +1153,8 @@ function updatePlayer(dt) {
     if (p.air > 0.6) p.airTold = false;
   }
   p.fcd -= dt; p.muzzle -= dt; if (p.punch > 0) p.punch -= dt;
+  // look down: keep holding Down while crouched and still, and the camera peeks below
+  p.lookT = p.crouch && p.ground && !dir && Math.abs(p.vx) < 10 ? (p.lookT || 0) + dt : 0;
   { const flat = p.swim && !p.ground && p.muzzle < -0.3 && !(p.punch > 0) && !I.fire && !I.up && !(I.down && false);
     p.swimTilt = (p.swimTilt || 0) + ((flat ? (p.vy > 150 ? 1.6 : p.vy < -150 ? 0.9 : 1.15) : 0) - (p.swimTilt || 0)) * Math.min(1, (flat ? 6 : 20) * dt); }
   // 8-way aim: Up = up, Up+dir = diagonal up, Down in the air = down, Down+dir in the air = diagonal down
@@ -1874,7 +1876,7 @@ function updateCamera(dt, follow = true) {
   if (follow) {
     const zt = game && game.bossOn ? (boss && !boss.dead ? clamp(VW * 0.9 / (Math.abs(P.x - boss.x) + 300), 1.15, ZOOM_BOSS) : ZOOM_BOSS) : ZOOM_PLAY; const ocx = cam.x + WVW() / 2, ocy = cam.y + WVH() / 2;
     cam.z += (zt - cam.z) * Math.min(1, dt * 1.5); cam.x = ocx - WVW() / 2; cam.y = ocy - WVH() / 2;
-    let tx = P.x + P.w / 2 - WVW() / 2 + P.face * 70, ty = P.y + P.h / 2 - WVH() / 2 - 20;
+    let tx = P.x + P.w / 2 - WVW() / 2 + P.face * 70, ty = P.y + P.h / 2 - WVH() / 2 - 20 + (P.lookT > 0.4 ? Math.min(1, (P.lookT - 0.4) * 2.5) * WVH() * 0.38 : 0);
     if (game && game.bossOn && boss && !boss.dead) { tx = (P.x + P.w / 2) * 0.5 + boss.x * 0.5 - WVW() / 2; ty = (P.y + P.h / 2) * 0.6 + boss.y * 0.4 - WVH() / 2; }
     cam.x += (tx - cam.x) * Math.min(1, dt * 4.5); cam.y += (ty - cam.y) * Math.min(1, dt * 5);
   }
@@ -2037,7 +2039,7 @@ function drawHero(x, y, face, p) {
   ctx.beginPath(); ctx.moveTo(-14, -41); ctx.lineTo(-16, -52); ctx.strokeStyle = INK; ctx.lineWidth = 1.2; ctx.stroke();
   ctx.beginPath(); ctx.arc(-16, -52.5, 1.4, 0, 7); inkFill(CRED, 0.6);
   // ---- rear arm (reaches the rotated grip)
-  const AIM = p.aim || 0, PV = heroPivot(AIM), rotP = (lx, ly) => { const dx = lx - 5, dy = ly + 31, c = Math.cos(AIM), s = Math.sin(AIM); return [PV.x + dx * c - dy * s, PV.y + dx * s + dy * c]; };
+  const AIM = (p.aim || 0) - st, PV = heroPivot(AIM), rotP = (lx, ly) => { const dx = lx - 5, dy = ly + 31, c = Math.cos(AIM), s = Math.sin(AIM); return [PV.x + dx * c - dy * s, PV.y + dx * s + dy * c]; };
   const grip = rotP(7 + kick, -29.5), glove = rotP(22 + kick, -30.5), elbow = rotP(12, -31.5);
   limb([[-3, -37], [-3, -30], grip], 6.5, UNI.trouserDark);
   // ---- chunky torso
