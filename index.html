@@ -306,10 +306,12 @@ const MW = 230, MH = 24;
 let map, bgm;
 const solid = t => t === 1 || t === 2 || t === 5 || t === 6 || t === 7;
 let LEVEL = 1, PZ = { gates: [], switches: [], crates: [] };
+let wat = null, vents = [];   // level 5: water cells (1 = water) and air vents
+const inWater = (x, y) => { if (!wat) return false; const tx = Math.floor(x / TS), ty = Math.floor(y / TS); return tx >= 0 && tx < MW && ty >= 0 && ty < MH && wat[ty][tx] === 1; };
 function tileAt(tx, ty) { if (tx < 0 || tx >= MW || ty < 0 || ty >= MH) return 1; return map[ty][tx]; }
 const DOOR_X = 190, ARENA_X = 192;
 function buildLevel() {
-  map = []; bgm = [];
+  map = []; bgm = []; wat = null;
   for (let y = 0; y < MH; y++) { map.push(new Array(MW).fill(0)); bgm.push(new Array(MW).fill(0)); }
   const F = (x, y, w, h, t) => { for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) if (i >= 0 && i < MW && j >= 0 && j < MH) map[j][i] = t; };
   const B = (x, y, w, h, t) => { for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) if (i >= 0 && i < MW && j >= 0 && j < MH) bgm[j][i] = t; };
@@ -323,7 +325,8 @@ function buildLevel() {
   if (LEVEL === 2) return buildLevel2(F, B, s, S, GATE, SW, CRATE, cells);
   if (LEVEL === 3) return buildLevel3(F, B, s, S, GATE, SW, CRATE, cells);
   if (LEVEL === 4) return buildLevel4(F, B, s, S, GATE, SW, CRATE, cells);
-  if (LEVEL === 5) return buildLevel5(F, B, s, S, GATE, SW, CRATE, cells);
+  if (LEVEL === 5) return buildLevelSea(F, B, s, S, GATE, SW, CRATE, cells);
+  if (LEVEL === 6) return buildLevel5(F, B, s, S, GATE, SW, CRATE, cells);
   F(0, 0, MW, 1, 1); F(0, 22, MW, 2, 1); F(0, 0, 1, MH, 1); F(MW - 1, 0, 1, MH, 1);
 
   // --- Sector 1: Landing hangar
@@ -499,6 +502,48 @@ function buildLevel4(F, B, s, S, GATE, SW, CRATE, cells) {
   F(174, 22, 4, 1, 4); F(180, 19, 4, 3, 2);
   s('crawl', 155, 21); s('drone', 165, 8); s('turret', 171, 21); s('crawl', 178, 21); s('crawl', 187, 21); s('drone', 182, 12); s('energy', 169, 15); s('turret', 181, 18);
   arena(); return S;
+}
+function buildLevelSea(F, B, s, S, GATE, SW, CRATE, cells) {
+  const arena = frameAndArena(F, B, s);
+  wat = []; for (let y = 0; y < MH; y++) wat.push(new Uint8Array(MW));
+  const W = (x, y, w, h) => { for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) wat[j][i] = 1; };
+  // --- Area 1: the lagoon (dive to the plate on the sea bed to open the key cage)
+  s('player', 3, 16); s('check', 4, 16);
+  F(1, 17, 10, 5, 1); W(11, 17, 24, 5);
+  F(19, 18, 6, 1, 1); F(24, 19, 1, 3, 1); GATE('a', cells(19, 19, 1, 3), 'door', '#5ad8ff', 'CAGE OPEN!'); s('key', 22, 21);
+  SW('a', 14, 21, 'touch', 0, 'SWIM DOWN AND STAND ON THE PLATE');
+  F(33, 15, 2, 1, 3); F(35, 12, 10, 10, 1);
+  s('vent', 28, 21);
+  s('crawl', 7, 16); s('jelly', 17, 18); s('jelly', 29, 19); s('drone', 22, 12); s('crawl', 37, 11); s('turret', 41, 11); s('energy', 39, 11);
+  // --- Area 2: the sunken pens (a timed plate on the sea bed opens the bulkhead)
+  B(45, 1, 50, 21, 2); F(45, 1, 50, 3, 2); F(45, 22, 50, 2, 2); W(45, 12, 50, 10);
+  s('check', 44, 11);
+  F(48, 9, 5, 1, 3);
+  SW('b', 58, 21, 'touch', 8, 'STAND ON THE PLATE, THEN SWIM!');
+  GATE('b', cells(66, 4, 1, 18), 'door', '#5ad8ff', '').latch = 68;
+  s('key', 76, 21);
+  F(80, 10, 3, 1, 3); F(84, 8, 5, 1, 3);
+  s('vent', 60, 21); s('vent', 88, 21);
+  s('turret', 50, 8); s('jelly', 55, 16); s('crawl', 62, 21); s('jelly', 72, 15); s('turret', 70, 21); s('jelly', 78, 18); s('drone', 74, 7); s('crawl', 85, 7); s('energy', 52, 8);
+  // --- Area 3: the kelp trench (shoot the target from the ledge, then dive through the tunnel to the vault)
+  F(95, 1, 45, 3, 1); B(95, 4, 45, 18, 1); W(95, 12, 44, 10);
+  F(97, 12, 6, 1, 2); s('check', 98, 11);
+  F(104, 4, 2, 8, 1); SW('c', 103, 11, 'shoot', 0, 'SHOOT THE TARGET TO OPEN THE VAULT');
+  F(110, 4, 20, 9, 1);
+  F(112, 18, 6, 1, 1); F(117, 19, 1, 3, 1); GATE('c', cells(112, 19, 1, 3), 'door', '#ffb030', 'VAULT OPEN!'); s('key', 114, 21);
+  F(139, 4, 1, 10, 1);
+  s('vent', 108, 21); s('vent', 122, 21);
+  s('crawl', 100, 21); s('drone', 107, 7); s('jelly', 108, 15); s('jelly', 115, 15); s('turret', 120, 21); s('jelly', 125, 16); s('crawl', 127, 21); s('jelly', 134, 14); s('energy', 99, 11);
+  // --- Area 4: the reactor dock (shoot the target to cut the current, then climb to the key)
+  B(140, 1, 50, 21, 2); F(140, 1, 50, 3, 2); F(140, 22, 50, 2, 2); W(140, 14, 36, 8);
+  F(146, 13, 5, 1, 2); s('check', 147, 12);
+  F(154, 4, 1, 9, 2); SW('d', 153, 12, 'shoot', 0, 'SHOOT THE TARGET TO CUT THE CURRENT');
+  GATE('d', cells(158, 4, 1, 18), 'fall', '#7af0ff', 'CURRENT CUT!').latch = 160;
+  F(166, 12, 4, 1, 3); s('key', 167, 11);
+  F(176, 14, 14, 8, 2);
+  s('vent', 144, 21); s('vent', 170, 21);
+  s('jelly', 150, 17); s('turret', 156, 21); s('jelly', 162, 16); s('drone', 165, 8); s('jelly', 172, 17); s('crawl', 180, 13); s('crawl', 186, 13); s('energy', 178, 13);
+  arena(); W(ARENA_X, 21, 37, 1); return S;
 }
 function buildLevel5(F, B, s, S, GATE, SW, CRATE, cells) {
   const arena = frameAndArena(F, B, s, true);
@@ -836,10 +881,19 @@ function buildArt() {
   ART.near5 = ridge(1600, 420, 300, '#1e1030', 5555, 10, '#e070ff', 3.5); ART.near5Base = '#1e1030';
   ART.backdrop5 = backdropGen(skyGen(['#06020e', '#1e0a3a', '#4a1a5a', '#c050a0']), planetGen(110, ['#6a2a8a', '#8a4ab0', '#4a1a6a', '#a060c8'], 'rgba(5,0,15,0.6)', '#e0a0ff'), 120, 40, 330, ART.far5, ART.far5Base,
     g => { for (let i = 0; i < 7; i++) { const x = 520 + i * 110, h = 200 + (i * 71) % 160; g.fillStyle = 'rgba(40,20,70,0.75)'; g.beginPath(); g.moveTo(x - 26, 600); g.lineTo(x, 600 - h); g.lineTo(x + 26, 600); g.closePath(); g.fill(); g.fillStyle = 'rgba(230,120,255,0.5)'; g.fillRect(x - 2, 600 - h + 20, 4, h - 40); } });
-  // themed versions of the station walls and floors for levels 3-5
+  // level 5: Thalassa, a water moon
+  ART.rockS = rockGen('#2a5a5a', '#1e4448', '#4a8a80', 'rgba(120,255,230,0.5)', 616);
+  ART.tuftS = tuftGen('#ff7a8a', '#3a0a20', 'leaf');
+  ART.wallS = caveGen('#163a40', '#0c242a', '#1e4a50', '#3a7a7a', '#4a6a72', '#8aaab2', '#7af0ff', '#ff7a9a', '#ffc0d0', '#5ad8c0', '#c0fff0', 6611);
+  ART.bg3S = arenaTile('#16303a', '#20404a', '#0a1a20', '#5ad8ff', '#4a6a72');
+  ART.farS = ridge(1600, 420, 250, '#1e5a6a', 666, 10, '#7af0ff', 2); ART.farSBase = '#1e5a6a';
+  ART.nearS = ridge(1600, 420, 300, '#0e2e3a', 6161, 9, '#5ad8ff', 3.5); ART.nearSBase = '#0e2e3a';
+  ART.backdropS = backdropGen(skyGen(['#04101e', '#0a2e4a', '#1a6a8a', '#8ad8d0']), planetGen(120, ['#2a7ab0', '#4aa0d0', '#e0f0ff', '#3a8ac0'], 'rgba(0,10,30,0.55)', '#c0f0ff'), 840, 40, 360, ART.farS, ART.farSBase,
+    g => { g.fillStyle = 'rgba(40,140,170,0.55)'; g.fillRect(0, 560, VW, 160); g.fillStyle = 'rgba(200,250,255,0.35)'; for (let i = 0; i < 40; i++) g.fillRect((i * 97) % VW, 566 + (i * 37) % 120, 30 + (i % 4) * 12, 2); });
+  // themed versions of the station walls and floors for levels 3-6
   const tint = (img, col, a) => mk(TS, TS, g => { g.drawImage(img, 0, 0); g.globalCompositeOperation = 'multiply'; g.globalAlpha = a; g.fillStyle = col; g.fillRect(0, 0, TS, TS); g.globalAlpha = 1; g.globalCompositeOperation = 'destination-in'; g.drawImage(img, 0, 0); });
   ART.lvMetal = {}; ART.lvWall = {};
-  for (const [L, col, a] of [[3, '#b8e0a0', 1], [4, '#e0a080', 1], [5, '#c8a0f0', 1]]) {
+  for (const [L, col, a] of [[3, '#b8e0a0', 1], [4, '#e0a080', 1], [5, '#a8dce0', 1], [6, '#c8a0f0', 1]]) {
     const W = ART.wallSet; ART.lvMetal[L] = ART.metal.map(m => tint(m, col, a));
     ART.lvWall[L] = { wall: W.wall.map(m => tint(m, col, a)), pillar: tint(W.pillar, col, a), pipe: tint(W.pipe, col, a) };
   }
@@ -910,12 +964,12 @@ const ZOOM_PLAY = 2.1, ZOOM_BOSS = 1.4;
 const WVW = () => VW / cam.z, WVH = () => VH / cam.z;
 let lastBeep = -1, doorMsgT = 0;
 
-function newPlayer(x, y) { return { x, y, w: 30, h: 62, vx: 0, vy: 0, face: 1, ground: false, coyote: 0, jbuf: 0, fcd: 0, hp: 100, inv: 0, anim: 0, drop: 0, dead: false, deadT: 0, muzzle: 0, crouch: false }; }
-const POWER_SPOTS = { 1: [111, 6], 2: [163, 6], 3: [105, 9], 4: [101, 12], 5: [56, 12] };
+function newPlayer(x, y) { return { x, y, w: 30, h: 62, vx: 0, vy: 0, air: 1, swim: false, face: 1, ground: false, coyote: 0, jbuf: 0, fcd: 0, hp: 100, inv: 0, anim: 0, drop: 0, dead: false, deadT: 0, muzzle: 0, crouch: false }; }
+const POWER_SPOTS = { 1: [111, 6], 2: [163, 6], 3: [105, 9], 4: [101, 12], 5: [86, 7], 6: [56, 12] };
 function resetGame(keep = false) {
   const prev = game;
   const S = buildLevel();
-  ents = []; nades = []; bullets = []; parts = []; pows = []; pickups = []; checkpoints = []; boss = null;
+  ents = []; nades = []; bullets = []; parts = []; pows = []; pickups = []; checkpoints = []; boss = null; vents = [];
   for (const o of S) {
     const x = o.tx * TS, y = o.ty * TS, gy = (o.ty + 1) * TS;
     switch (o.type) {
@@ -924,8 +978,10 @@ function resetGame(keep = false) {
       case 'key': case 'energy': pickups.push({ kind: o.type, x: x + TS / 2, y: y + TS / 2, t: Math.random() * 6, got: false }); break;
       case 'crawl': ents.push({ type: 'trooper', x: x + 10, y: gy - 52, w: 28, h: 52, vx: 0, vy: 0, dir: -1, hp: LEVEL >= 4 ? 5 : 4, t: Math.random() * 6, flash: 0, ground: false, cd: rnd(1, 2), aim: 0 }); break;
       case 'drone': ents.push({ type: 'drone', x, y, w: 38, h: 38, hx: x, hy: y, vx: 0, vy: 0, hp: 2, t: Math.random() * 6, cd: rnd(1.5, 3), flash: 0 }); break;
+      case 'vent': vents.push({ x: x + TS / 2, y: gy, t: Math.random() }); break;
+      case 'jelly': ents.push({ type: 'jelly', x: x + 7, y: y + 7, w: 34, h: 34, hx: x + 7, hy: y + 7, vx: 0, vy: 0, hp: 2, t: Math.random() * 6, flash: 0 }); break;
       case 'turret': ents.push({ type: 'turret', x: x + 6, y: gy - 34, w: 36, h: 34, hp: 5, ang: -Math.PI / 2, cd: rnd(1, 2), flash: 0 }); break;
-      case 'boss': boss = { x: x, y: 16.8 * TS, vx: 0, vy: 0, hp: LV().boss.hp, max: LV().boss.hp, active: false, t: 0, pat: 0, pcd: 2.5, r: LEVEL === 5 ? 72 : 60, flash: 0, dying: 0, dead: false, swoop: 0, eye: 0 }; break;
+      case 'boss': boss = { x: x, y: 16.8 * TS, vx: 0, vy: 0, hp: LV().boss.hp, max: LV().boss.hp, active: false, t: 0, pat: 0, pcd: 2.5, r: LEVEL === 6 ? 72 : 60, flash: 0, dying: 0, dead: false, swoop: 0, eye: 0 }; break;
     }
   }
   const ps = POWER_SPOTS[LEVEL]; if (ps) pickups.push({ kind: 'power', x: ps[0] * TS + TS / 2, y: ps[1] * TS + TS / 2, t: 0, got: false });
@@ -1008,25 +1064,42 @@ function respawn() {
   if (game.lives <= 0) { endGame('lives'); return; }
   resetCrates();
   const c = game.cp; P.h = 62; P.crouch = false; P.x = c.x - P.w / 2; P.y = c.y - P.h; P.vx = P.vy = 0;
-  P.hp = 100; P.inv = 2.2; P.dead = false; P.crouch = false; P.chute = 0; P.peak = P.y;
+  P.hp = 100; P.inv = 2.2; P.dead = false; P.crouch = false; P.chute = 0; P.peak = P.y; P.air = 1; P.swim = false;
   burst(c.x, c.y - 30, 40, '#7fc8e8', 250, 0.8, 4, -100);
 }
 function updatePlayer(dt) {
   const p = P;
   if (p.dead) { p.deadT -= dt; if (p.deadT <= 0) respawn(); return; }
   const dir = (I.right ? 1 : 0) - (I.left ? 1 : 0);
+  // swimming: the body is in water (a one-tile puddle is only wading)
+  const wasSwim = p.swim, pcx0 = p.x + p.w / 2, mid = p.y + p.h * 0.45;
+  p.swim = inWater(pcx0, mid) && inWater(pcx0, mid - 20);
+  const headWet = inWater(pcx0, p.y + 2), nearTop = !inWater(pcx0, p.y - 24);
+  p.surfT = p.swim ? 0.25 : (p.surfT || 0) - dt;
+  if (p.swim && !wasSwim && p.vy > 200) { burst(pcx0, Math.floor(mid / TS) * TS, 18, '#c8f4ff', 260, 0.5, 4, 700, false); noise(0.25, 0.12, 700); }
   // crouch: hold Down on the ground to duck under shots and fire low
-  const wantCrouch = I.down && p.ground;
+  const wantCrouch = I.down && p.ground && !p.swim;
   if (wantCrouch && !p.crouch) { p.crouch = true; p.y += 18; p.h = 44; }
   else if (p.crouch && !wantCrouch) {
     const l = Math.floor((p.x + 1) / TS), r = Math.floor((p.x + p.w - 1) / TS), ty = Math.floor((p.y - 18) / TS);
     let free = true; for (let tx = l; tx <= r; tx++) if (solid(tileAt(tx, ty))) free = false;
     if (free) { p.crouch = false; p.y -= 18; p.h = 62; }
   }
-  const max = 340, acc = p.ground ? 3200 : 2100;
+  const max = p.swim ? 250 : 340, acc = p.swim ? 1800 : p.ground ? 3200 : 2100;
   if (dir) p.face = dir;
   if (dir && !p.crouch) { p.vx += dir * acc * dt; if (Math.abs(p.vx) > max) p.vx = Math.sign(p.vx) * max; p.face = dir; }
-  else { const fr = (p.ground ? 2800 : 900) * dt; if (Math.abs(p.vx) <= fr) p.vx = 0; else p.vx -= Math.sign(p.vx) * fr; }
+  else { const fr = (p.swim ? 700 : p.ground ? 2800 : 900) * dt; if (Math.abs(p.vx) <= fr) p.vx = 0; else p.vx -= Math.sign(p.vx) * fr; }
+  if (p.swim && Math.abs(p.vx) > max) p.vx -= Math.sign(p.vx) * Math.min(Math.abs(p.vx) - max, 900 * dt);
+  if (p.swim) {
+    // Jump = swim stroke (or leap out at the surface), hold Jump to rise, hold Down to dive
+    if (I.jumpP) {
+      if (nearTop) { p.vy = -880; p.leapT = 0.4; SFX.jump(); burst(pcx0, p.y + 10, 14, '#c8f4ff', 220, 0.4, 3, 600, false); }
+      else { p.vy = Math.min(p.vy, -420); noise(0.12, 0.08, 900); for (let i = 0; i < 4; i++) parts.push({ x: pcx0 + rnd(-10, 10), y: p.y + p.h - 10, vx: rnd(-30, 30), vy: -rnd(40, 90), life: 0.9, max: 0.9, col: '#d8f8ff', size: 4, grav: -160, add: false }); }
+      p.jbuf = 0;
+    }
+    p.coyote = 0;
+  } else if (I.jumpP && p.surfT > 0 && !p.ground && p.vy > -500) { p.vy = -880; p.leapT = 0.4; p.surfT = 0; SFX.jump(); burst(pcx0, p.y + 10, 14, '#c8f4ff', 220, 0.4, 3, 600, false);
+  } else {
   if (I.jumpP) p.jbuf = 0.14; else p.jbuf -= dt;
   p.coyote = p.ground ? 0.1 : p.coyote - dt;
   if (p.jbuf > 0) {
@@ -1037,9 +1110,12 @@ function updatePlayer(dt) {
       burst(p.x + p.w / 2, p.y + p.h, 8, '#d9b48a', 120, 0.4, 3, 200, false);
     }
   }
-  if (!I.jump && p.vy < -360) p.vy = -360;
+  if (!I.jump && p.vy < -360 && !(p.leapT > 0)) p.vy = -360;
+  }
+  p.leapT = (p.leapT || 0) - dt;
   const vyBefore = p.vy;
-  p.vy = Math.min(p.vy + 2300 * dt, 1100);
+  if (p.swim) { const tv = I.jump ? -260 : I.down ? 300 : 70; if (p.vy < -420 || p.vy > tv || p.vy < tv) p.vy += (tv - p.vy) * Math.min(1, 4 * dt); }
+  else p.vy = Math.min(p.vy + 2300 * dt, 1100);
   // parachute: after a long drop a small canopy pops open and slows the fall
   if (p.chute > 0.3 && p.vy > 230) p.vy = Math.max(230, p.vy - (p.vy - 230) * Math.min(1, dt * 9) - 2300 * dt);
   p.x += p.vx * dt; collideX(p);
@@ -1057,12 +1133,23 @@ function updatePlayer(dt) {
   collideY(p, pb, p.drop <= 0);
   if (p.ground && !wasGround && vyBefore > 600) { SFX.land(); burst(p.x + p.w / 2, p.y + p.h, 10, '#d9b48a', 140, 0.4, 3, 200, false); }
   p.drop -= dt;
-  if (p.ground || p.peak === undefined) { p.peak = p.y; if (p.chute > 0) { p.chute = 0; burst(p.x + p.w / 2, p.y - 20, 10, '#e8e0c8', 120, 0.4, 3, 200, false); } }
+  if (p.ground || p.swim || p.peak === undefined) { p.peak = p.y; if (p.chute > 0) { p.chute = 0; burst(p.x + p.w / 2, p.y - 20, 10, '#e8e0c8', 120, 0.4, 3, 200, false); } }
   else { if (p.y < p.peak) p.peak = p.y; if (p.vy > 0 && p.y - p.peak > 4 * TS) { if (!p.chute) noise(0.25, 0.18, 900); p.chute = Math.min(1, (p.chute || 0) + dt * 5); } }
+  // air: drains while your head is under water, refills at the surface or over a vent
+  if (wat) {
+    let vent = false; if (headWet) for (const v of vents) if (Math.abs(v.x - pcx0) < 36 && p.y < v.y && p.y > v.y - 10 * TS) vent = true;
+    if (vent) p.air = Math.min(1, p.air + dt * 0.9);
+    else if (headWet) { p.air -= dt / 16; if (Math.random() < dt * 2) parts.push({ x: pcx0 + p.face * 8, y: p.y + 12, vx: rnd(-10, 10), vy: -60, life: 1.2, max: 1.2, col: '#d8f8ff', size: 3.5, grav: -120, add: false }); }
+    else p.air = Math.min(1, p.air + dt * 0.7);
+    if (p.air <= 0) { p.air = 0; p.drown = (p.drown || 0) - dt; if (p.drown <= 0 && !(game && game.demo)) { p.drown = 1; p.hp -= 12; SFX.hurt(); burst(pcx0, p.y + 10, 10, '#d8f8ff', 160, 0.6, 4, -200, false); if (p.hp <= 0) { killPlayer(); return; } } }
+    else p.drown = 0.6;
+    if (p.air < 0.3 && headWet && !p.airTold) { p.airTold = true; say('AIR LOW - SURFACE OR FIND A VENT!', 2.4, '#7af0ff'); }
+    if (p.air > 0.6) p.airTold = false;
+  }
   p.fcd -= dt; p.muzzle -= dt; if (p.punch > 0) p.punch -= dt;
   // 8-way aim: Up = up, Up+dir = diagonal up, Down in the air = down, Down+dir in the air = diagonal down
   const Q = Math.PI / 4;
-  p.aim = I.up && !p.crouch ? (dir ? -Q : -2 * Q) : (I.down && !p.ground ? (dir ? Q : 2 * Q) : 0);
+  p.aim = I.up && !p.crouch ? (dir ? -Q : -2 * Q) : (I.down && !p.ground && !p.swim ? (dir ? Q : 2 * Q) : 0);
   let close = null;
   if (I.fire && p.fcd <= 0) for (const e of ents) if (e.hp > 0) {
     const ex = e.x + e.w / 2, gap = (ex - (p.x + p.w / 2)) * p.face;
@@ -1144,7 +1231,7 @@ function hitEnemy(e, d) {
   e.hp -= d; e.flash = 0.1; SFX.hit();
   if (e.hp <= 0) {
     explode(e.x + e.w / 2, e.y + e.h / 2, e.type === 'turret' ? 1.2 : 0.8);
-    game.score += e.type === 'trooper' ? 200 : e.type === 'drone' ? 250 : 400;
+    game.score += e.type === 'trooper' ? 200 : e.type === 'drone' || e.type === 'jelly' ? 250 : 400;
     if (Math.random() < 0.22) pickups.push({ kind: 'energy', x: e.x + e.w / 2, y: e.y + e.h / 2 - 10, t: 0, got: false });
   }
 }
@@ -1193,6 +1280,15 @@ function updateEnemies(dt) {
       if (d < 380 && e.cd <= 0 && !P.dead && lineOfSight(e.x + e.w / 2, e.y + e.h / 2, pcx, pcy)) {
         e.cd = rnd(1.7, 2.8); enemyShot(e.x + e.w / 2, e.y + e.h / 2, pcx, pcy, 360); SFX.eshot();
       }
+    } else if (e.type === 'jelly') {
+      // a drifting Vex stinger mine: bobs about and creeps towards you when you're close
+      const dx = pcx - (e.x + e.w / 2), dy = pcy - (e.y + e.h / 2), d = Math.hypot(dx, dy);
+      let tx = e.hx + Math.sin(e.t * 0.6) * 40, ty = e.hy + Math.sin(e.t * 1.3) * 34;
+      if (d < 300 && !P.dead) { tx = e.x + dx / d * 60; ty = e.y + dy / d * 60; }
+      e.vx += ((tx - e.x) * 1.2 - e.vx * 1.6) * dt; e.vy += ((ty - e.y) * 1.2 - e.vy * 1.6) * dt;
+      const sp = Math.hypot(e.vx, e.vy); if (sp > 75) { e.vx *= 75 / sp; e.vy *= 75 / sp; }
+      const ox = e.x, oy = e.y; e.x += e.vx * dt; e.y += e.vy * dt;
+      if (solid(tileAt(Math.floor((e.x + e.w / 2) / TS), Math.floor((e.y + e.h / 2) / TS))) || (wat && !inWater(e.x + e.w / 2, e.y + 4))) { e.x = ox; e.y = oy; e.vx *= -0.5; e.vy = Math.abs(e.vy) * 0.5 + 10; }
     } else if (e.type === 'turret') {
       const cx = e.x + e.w / 2, cy = e.y + 12;
       let a = Math.atan2(pcy - cy, pcx - cx); if (a > 0) a = a > Math.PI / 2 ? -Math.PI + 0.05 : -0.05;
@@ -1232,6 +1328,7 @@ function updateBoss(dt) {
   if (kind === 'warden') { updateWarden(b, dt, p2, pcx, pcy); return; }
   if (kind === 'queen') { updateQueen(b, dt, p2, pcx, pcy); return; }
   if (kind === 'dread') { updateDread(b, dt, p2, pcx, pcy); return; }
+  if (kind === 'kraken') { updateKraken(b, dt, p2, pcx, pcy); return; }
   const asc = kind === 'ascendant';
   let tx = ARENA_CX + Math.sin(b.t * (p2 ? 0.75 : 0.5)) * 340, ty = 16.8 * TS + Math.sin(b.t * 1.3) * 35;
   if (b.swoop > 0) { b.swoop -= dt; tx = pcx; ty = Math.min(P.y - 10, 19 * TS); }
@@ -1286,7 +1383,9 @@ const LVS = {
        boss: { name: 'THE SPORE QUEEN', hp: 160, kind: 'queen', enr: 'THE SPORE QUEEN IS IN FULL BLOOM!', die: 'THE SPORE QUEEN IS WITHERING!', done: 'THE SPORE QUEEN HAS WITHERED' } },
   4: { name: 'THE MAGMA FOUNDRY OF PYRRHOS', rock: 'rock4', tuft: 'tuft4', wall: 'wall4', backdrop: 'backdrop4', near: 'near4', bg3: 'bg3d', top: '#ff8a2a', acid: '#ff6a1a', bub: '#fff0a0', drip: '#ff8a2a', tr: -5, crate: ['#5a5a62', '#8a8a96', '#2a2a32'],
        boss: { name: 'THE MAGMA DREADNOUGHT', hp: 170, kind: 'dread', enr: 'THE DREADNOUGHT IS RED HOT!', die: 'THE DREADNOUGHT IS MELTING DOWN!', done: 'THE MAGMA DREADNOUGHT IS SUNK' } },
-  5: { name: 'THE OBSIDIAN THRONE OF VEX PRIME', rock: 'rock5', tuft: 'tuft5', wall: 'wall5', backdrop: 'backdrop5', near: 'near5', bg3: 'bg3e', top: '#c070ff', acid: '#e040c0', bub: '#ffc0f0', drip: '#d090ff', tr: 1, crate: ['#4a3a6a', '#6a5a8a', '#2a1a40'],
+  5: { name: 'THE DROWNED REEF OF THALASSA', rock: 'rockS', tuft: 'tuftS', wall: 'wallS', backdrop: 'backdropS', near: 'nearS', bg3: 'bg3S', top: '#5ad8c0', acid: '#7af0ff', bub: '#e0ffff', drip: null, tr: -2, crate: ['#3a6a70', '#5a9098', '#1a3a40'],
+       boss: { name: 'THE ABYSSAL KRAKEN', hp: 180, kind: 'kraken', enr: 'THE KRAKEN IS IN A FRENZY!', die: 'THE KRAKEN IS BREAKING UP!', done: 'THE ABYSSAL KRAKEN IS SUNK' } },
+  6: { name: 'THE OBSIDIAN THRONE OF VEX PRIME', rock: 'rock5', tuft: 'tuft5', wall: 'wall5', backdrop: 'backdrop5', near: 'near5', bg3: 'bg3e', top: '#c070ff', acid: '#e040c0', bub: '#ffc0f0', drip: '#d090ff', tr: 1, crate: ['#4a3a6a', '#6a5a8a', '#2a1a40'],
        boss: { name: 'ZHUL-KAA ASCENDANT', hp: 220, kind: 'ascendant', enr: 'ZHUL-KAA UNLEASHES HIS FULL POWER!', die: 'ZHUL-KAA IS SHATTERING!', done: 'ZHUL-KAA IS DEFEATED' } }
 };
 const LV = () => LVS[LEVEL] || LVS[1];
@@ -1380,6 +1479,80 @@ function updateDread(b, dt, p2, pcx, pcy) {
     if (p2) b.pcd *= 0.75;
   }
   if (!P.dead && Math.hypot(pcx - b.x, pcy - b.y) < b.r + 22) damagePlayer(25);
+}
+function updateKraken(b, dt, p2, pcx, pcy) {
+  hoverTo(b, dt, ARENA_CX + Math.sin(b.t * (p2 ? 0.65 : 0.45)) * 340, 15.6 * TS + Math.sin(b.t * 1.2) * 30, pcx, 1.7);
+  b.eye = Math.atan2(pcy - b.y, pcx - b.x);
+  b.pcd -= dt;
+  if (b.pcd <= 0 && !P.dead) {
+    const pat = b.pat++ % 5;
+    if (pat === 0) {
+      // homing torpedoes: slow, so keep moving or shoot them down
+      const n = p2 ? 4 : 3;
+      for (let i = 0; i < n; i++) { const a = Math.PI / 2 + (i - (n - 1) / 2) * 0.7; bullets.push({ x: b.x, y: b.y + 40, vx: Math.cos(a) * 240, vy: Math.sin(a) * 240, f: false, life: 4.5, r: 10, dmg: 14, col: '#ffd040', home: 1.6, torp: true }); }
+      b.pcd = 2; SFX.eshot();
+    } else if (pat === 1) {
+      // ink burst: a ring of shots
+      const n = p2 ? 16 : 12, off = Math.random();
+      for (let i = 0; i < n; i++) { const a = (i + off) / n * Math.PI * 2; bullets.push({ x: b.x, y: b.y, vx: Math.cos(a) * 300, vy: Math.sin(a) * 300, f: false, life: 4, r: 9, dmg: 14, col: '#8a5ad0' }); }
+      b.pcd = 1.7; SFX.boom();
+    } else if (pat === 2) {
+      // tentacle slam: a wave along the floor, jump it
+      for (const d of [-1, 1]) for (let i = 0; i < (p2 ? 2 : 1); i++) bullets.push({ x: b.x + d * i * 60, y: 22 * TS - 16, vx: d * (330 + i * 40), vy: 0, f: false, life: 5, r: 14, dmg: 16, col: '#5ad8ff', wave: true });
+      cam.shake = 10; SFX.boom(); b.pcd = 2;
+    } else if (pat === 3) {
+      // bubble mines rise from the floor around you
+      const n = p2 ? 7 : 5;
+      for (let i = 0; i < n; i++) bullets.push({ x: pcx + (i - (n - 1) / 2) * 110 + rnd(-20, 20), y: 22 * TS - 10, vx: 0, vy: -(220 + rnd(0, 80)), f: false, life: 4, r: 11, dmg: 14, col: '#bff4ff', bubm: true });
+      SFX.door(); b.pcd = 2.1;
+      if (!b.bubTold) { b.bubTold = true; say('BUBBLE MINES - STEP ASIDE!', 2, '#7af0ff'); }
+    } else { b.swoop = 1.2; b.pcd = 2.4; SFX.door(); }
+    if (p2) b.pcd *= 0.75;
+  }
+  if (!P.dead && Math.hypot(pcx - b.x, pcy - b.y) < b.r + 22) damagePlayer(25);
+}
+function drawKraken() {
+  const b = boss, x = b.x, y = b.y, t = b.t, fl = b.flash > 0, p2 = b.hp < b.max / 2;
+  ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  // six segmented mechanical tentacles
+  for (let i = 0; i < 6; i++) {
+    const bx = x - 50 + i * 20; let px = bx, py = y + 28;
+    for (let k = 1; k <= 7; k++) {
+      const nx = bx + Math.sin(t * 3 + i * 1.3 + k * 0.6) * (5 + k * 3) + (i - 2.5) * k * 3, ny = y + 28 + k * 13;
+      ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(nx, ny); ctx.strokeStyle = INK; ctx.lineWidth = 15 - k; ctx.stroke();
+      ctx.strokeStyle = fl ? '#fff' : k % 2 ? '#3a8a9a' : '#26687a'; ctx.lineWidth = 10 - k; ctx.stroke();
+      px = nx; py = ny;
+    }
+    ctx.beginPath(); ctx.arc(px, py, 4, 0, 7); ctx.fillStyle = p2 ? '#ff5030' : '#7af0ff'; ctx.fill();
+  }
+  // armoured mantle
+  ctx.beginPath(); ctx.moveTo(x - 64, y + 30); ctx.bezierCurveTo(x - 80, y - 40, x - 40, y - 82, x, y - 82); ctx.bezierCurveTo(x + 40, y - 82, x + 80, y - 40, x + 64, y + 30); ctx.quadraticCurveTo(x, y + 48, x - 64, y + 30); ctx.closePath();
+  inkFill(fl ? '#fff' : '#2e6e7e', 3);
+  ctx.fillStyle = fl ? '#fff' : '#4a9aaa'; ctx.beginPath(); ctx.ellipse(x - 16, y - 50, 26, 14, -0.4, 0, 7); ctx.fill();
+  ctx.strokeStyle = INK; ctx.lineWidth = 2; for (const k of [-34, -8]) { ctx.beginPath(); ctx.ellipse(x, y + k, 62 - Math.abs(k) * 0.4, 10, 0, 0.1, Math.PI - 0.1); ctx.stroke(); }
+  ctx.fillStyle = '#163a44'; for (let i = -2; i <= 2; i++) ctx.fillRect(x + i * 22 - 2, y + 22, 4, 4);
+  // glowing gill vents
+  ctx.globalAlpha = 0.55 + Math.sin(t * 4) * 0.3; ctx.fillStyle = p2 ? '#ff7050' : '#7af0ff';
+  for (const sd of [-1, 1]) for (let k = 0; k < 3; k++) ctx.fillRect(x + sd * (38 + k * 7) - 2, y - 24 + k * 9, 4, 11);
+  ctx.globalAlpha = 1;
+  // the great eye
+  ctx.beginPath(); ctx.ellipse(x, y + 2, 25, 19, 0, 0, 7); inkFill('#f4f0d0', 2.4);
+  const ex = x + Math.cos(b.eye) * 10, ey = y + 2 + Math.sin(b.eye) * 6;
+  ctx.beginPath(); ctx.arc(ex, ey, 12, 0, 7); ctx.fillStyle = p2 ? '#ff3020' : '#ffb020'; ctx.fill();
+  ctx.fillStyle = INK; ctx.fillRect(ex - 2, ey - 10, 4, 20);
+  ctx.fillStyle = 'rgba(255,255,255,0.85)'; ctx.fillRect(ex - 7, ey - 8, 3, 3);
+}
+function drawJelly(e) {
+  const x = e.x + e.w / 2, y = e.y + e.h / 2, t = e.t, fl = e.flash > 0, pu = 1 + Math.sin(t * 3) * 0.08;
+  ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  // stinger wires with glowing tips
+  for (let i = 0; i < 4; i++) { const bx = x - 12 + i * 8; ctx.beginPath(); ctx.moveTo(bx, y + 6); for (let k = 1; k <= 4; k++) ctx.lineTo(bx + Math.sin(t * 4 + i + k) * 4, y + 6 + k * 6); ctx.strokeStyle = fl ? '#fff' : '#8a4ab0'; ctx.lineWidth = 2.5; ctx.stroke();
+    ctx.fillStyle = Math.sin(t * 6 + i) > 0 ? '#ff70d0' : '#ffd0f0'; ctx.fillRect(bx + Math.sin(t * 4 + i + 4) * 4 - 2, y + 28, 4, 4); }
+  // metal bell
+  ctx.beginPath(); ctx.ellipse(x, y + 2, 17 * pu, 16 / pu, 0, Math.PI, 0); ctx.lineTo(x + 17 * pu, y + 8); ctx.lineTo(x - 17 * pu, y + 8); ctx.closePath(); inkFill(fl ? '#fff' : '#6a3a90', 1.8);
+  ctx.fillStyle = fl ? '#fff' : '#9a6ac8'; ctx.beginPath(); ctx.ellipse(x - 5, y - 6, 7, 4, -0.4, 0, 7); ctx.fill();
+  ctx.fillStyle = '#2a1040'; ctx.fillRect(x - 17 * pu, y + 4, 34 * pu, 4);
+  ctx.fillStyle = '#ffb020'; ctx.fillRect(x - 6, y - 2, 12, 4); ctx.fillStyle = '#fff0a0'; ctx.fillRect(x - 2, y - 2, 4, 2);
 }
 function drawQueen() {
   const b = boss, x = b.x, y = b.y, t = b.t, fl = b.flash > 0, p2 = b.hp < b.max / 2;
@@ -1635,7 +1808,8 @@ function blowNade(g) {
 }
 function updateNades(dt) {
   for (const g of nades) {
-    g.t -= dt; g.spin += dt * 14 * Math.sign(g.vx || 1); g.vy = Math.min(g.vy + 1500 * dt, 1000);
+    g.t -= dt; g.spin += dt * 14 * Math.sign(g.vx || 1);
+    if (inWater(g.x, g.y)) { g.vx *= Math.pow(0.25, dt); g.vy = g.vy * Math.pow(0.2, dt) + 300 * dt; } else g.vy = Math.min(g.vy + 1500 * dt, 1000);
     g.x += g.vx * dt; if (solid(tileAt(Math.floor(g.x / TS), Math.floor(g.y / TS)))) { g.x -= g.vx * dt; g.vx *= -0.4; }
     g.y += g.vy * dt;
     const ty = Math.floor(g.y / TS), tt = tileAt(Math.floor(g.x / TS), ty);
@@ -1654,6 +1828,7 @@ function updateBullets(dt) {
     if (b.grav) b.vy += b.grav * dt;
     if (b.home > 0 && !P.dead) { b.home -= dt; const cur = Math.atan2(b.vy, b.vx), sp = Math.hypot(b.vx, b.vy); let d = Math.atan2(P.y + 31 - b.y, P.x + P.w / 2 - b.x) - cur; d = Math.atan2(Math.sin(d), Math.cos(d)); const na = cur + clamp(d, -2.4 * dt, 2.4 * dt); b.vx = Math.cos(na) * sp; b.vy = Math.sin(na) * sp; }
     b.x += b.vx * dt; b.y += b.vy * dt; b.life -= dt;
+    if (wat && b.f && Math.random() < 0.35 && inWater(b.x, b.y)) parts.push({ x: b.x, y: b.y, vx: 0, vy: -30, life: 0.5, max: 0.5, col: '#d8f8ff', size: 3, grav: -100, add: false });
     if (solid(tileAt(Math.floor(b.x / TS), Math.floor(b.y / TS)))) { b.life = 0; burst(b.x, b.y, 6, b.f ? '#f2c230' : '#e07a2e', 150, 0.25, 3, 0); continue; }
     if (b.f) {
       for (const sw of PZ.switches) if (sw.mode === 'shoot' && onScreen((sw.tx + 0.5) * TS, (sw.ty + 0.5) * TS) && Math.hypot(b.x - (sw.tx + 0.5) * TS, b.y - (sw.ty + 0.5) * TS) < 22) {
@@ -1675,7 +1850,7 @@ function updateParts(dt) {
 }
 
 /* ---------------- flow ---------------- */
-function nextLevel() { const pw = P.power; LEVEL = Math.min(5, LEVEL + 1); resetGame(pw ? 'power' : true); state = 'intro'; stT = 0; }
+function nextLevel() { const pw = P.power; LEVEL = Math.min(6, LEVEL + 1); resetGame(pw ? 'power' : true); state = 'intro'; stT = 0; }
 function useContinue() {
   const sc = game.score, c = game.cont - 1, nd = game.nades; resetGame(); game.score = sc; game.cont = c; game.nades = Math.max(3, nd);
   state = 'intro'; stT = 0; musicMode = 'main'; SFX.key();
@@ -1684,7 +1859,7 @@ function endGame(reason) {
   game.reason = reason; game.lvl = LEVEL;
   if (reason === 'win') { game.bonus = Math.floor(game.time) * 20 + game.lives * 2500; game.score += game.bonus; }
   if (game.score > hi) { hi = game.score; try { localStorage.setItem('nv_hi', hi); } catch (e) { } }
-  if (reason === 'win') { setTimeout(() => { state = LEVEL < 5 ? 'clear' : 'ceremony'; stT = 0; musicMode = LEVEL < 5 ? 'main' : 'victory'; step = 0; if (state === 'ceremony') startCeremony(); }, 1500); }
+  if (reason === 'win') { setTimeout(() => { state = LEVEL < 6 ? 'clear' : 'ceremony'; stT = 0; musicMode = LEVEL < 6 ? 'main' : 'victory'; step = 0; if (state === 'ceremony') startCeremony(); }, 1500); }
   else { state = 'over'; stT = 0; musicMode = 'off'; }
 }
 function updateCamera(dt, follow = true) {
@@ -1721,7 +1896,7 @@ function update(dt) {
   if (state === 'intro') { if (I.startP && stT > 0.4) { state = 'play'; stT = 0; musicMode = 'main'; step = 0; say('LEVEL ' + LEVEL + ' - ' + LV().name, 3); } updateCamera(dt); return; }
   if (state === 'clear') {
     updateParts(dt); if (Math.random() < 0.1) burst(rnd(cam.x, cam.x + WVW()), rnd(cam.y, cam.y + 200), 40, ['#f2c230', '#7fc8e8', '#b07ad8'][Math.random() * 3 | 0], 250, 1, 3, 60);
-    if (I.startP && stT > 1.5) { if (LEVEL < 5) startBonus(); else nextLevel(); }
+    if (I.startP && stT > 1.5) { if (LEVEL < 6) startBonus(); else nextLevel(); }
     return;
   }
   if (state === 'bonus') { updateBonus(dt); return; }
@@ -2020,6 +2195,7 @@ function drawBoss() {
   if (kind === 'warden') { drawWarden(); return; }
   if (kind === 'queen') { drawQueen(); return; }
   if (kind === 'dread') { drawDread(); return; }
+  if (kind === 'kraken') { drawKraken(); return; }
   const asc = kind === 'ascendant';
   const pal = asc ? { ten: '#ff8ad0', a: '#e04a8a', b: '#a02a6a', core: '#6a1a4a', orb: '#ffd040' } : { ten: '#b48ae0', a: '#a07ad8', b: '#7a52b0', core: '#5a3a8a', orb: '#d070c0' };
   const x = b.x, y = b.y, t = b.t, fl = b.flash > 0;
@@ -2109,6 +2285,8 @@ function drawBullet(b) {
     if (b.ice) { ctx.beginPath(); ctx.moveTo(b.x - 7, b.y - 16); ctx.lineTo(b.x + 7, b.y - 16); ctx.lineTo(b.x, b.y + 12); ctx.closePath(); inkFill(b.col, 1.6); return; }
     if (b.vine) { const d = Math.sign(b.vx) || 1; ctx.beginPath(); ctx.ellipse(b.x, b.y, 26, 7, 0, 0, 7); inkFill(b.col, 1.6); ctx.fillStyle = '#e8ffc8'; for (let i = -1; i <= 1; i++) { ctx.beginPath(); ctx.moveTo(b.x + i * 12 - 3, b.y - 5); ctx.lineTo(b.x + i * 12 + d * 4, b.y - 13); ctx.lineTo(b.x + i * 12 + 3, b.y - 5); ctx.closePath(); ctx.fill(); } return; }
     if (b.spore) { const pu = 1 + Math.sin(performance.now() / 90 + b.x) * 0.15; ctx.beginPath(); ctx.arc(b.x, b.y, b.r * pu, 0, 7); inkFill(b.col, 1.6); ctx.fillStyle = '#ffffff'; for (let i = 0; i < 4; i++) { const a = i * 1.57 + b.life * 3; ctx.fillRect(b.x + Math.cos(a) * b.r * 0.5 - 1.5, b.y + Math.sin(a) * b.r * 0.5 - 1.5, 3, 3); } return; }
+    if (b.torp) { ctx.save(); ctx.translate(b.x, b.y); ctx.rotate(Math.atan2(b.vy, b.vx)); rr(ctx, -14, -6, 28, 12, 6); inkFill(b.col, 1.6); ctx.fillStyle = '#c03020'; ctx.fillRect(8, -4, 5, 8); ctx.fillStyle = '#5a5a62'; ctx.fillRect(-16, -8, 4, 16); ctx.restore(); return; }
+    if (b.bubm) { ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, 7); inkFill('rgba(190,244,255,0.55)', 1.6); ctx.fillStyle = '#ff5050'; ctx.fillRect(b.x - 2, b.y - 2, 4, 4); ctx.fillStyle = '#fff'; ctx.fillRect(b.x - b.r * 0.5, b.y - b.r * 0.5, 3, 3); return; }
     if (b.wave) { ctx.beginPath(); ctx.moveTo(b.x - 18, b.y + 14); ctx.quadraticCurveTo(b.x, b.y - 26, b.x + 18, b.y + 14); ctx.closePath(); inkFill(b.col, 1.6); return; }
     ctx.beginPath(); ctx.arc(b.x, b.y, b.r * 0.85, 0, 7); inkFill(b.col || (b.boss ? '#c070e0' : CRED), 1.6);
     ctx.beginPath(); ctx.arc(b.x - b.r * 0.25, b.y - b.r * 0.25, b.r * 0.28, 0, 7); ctx.fillStyle = '#fff'; ctx.fill();
@@ -2201,6 +2379,33 @@ function drawTiles(tx0, ty0, tx1, ty1, layerName) {
   }
 }
 const OUT_DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+// water: tinted body, wavy surface, vents and an air gauge over the captain
+function drawWater(tx0, ty0, tx1, ty1) {
+  const now = performance.now() / 1000;
+  for (let ty = Math.max(0, ty0); ty <= Math.min(MH - 1, ty1); ty++) for (let tx = Math.max(0, tx0); tx <= Math.min(MW - 1, tx1); tx++) {
+    if (!wat[ty][tx] || solid(map[ty][tx])) continue;
+    const X = tx * TS, Y = ty * TS, top = ty === 0 || !wat[ty - 1][tx];
+    let d = 0; for (let k = ty - 1; k >= 0 && wat[k][tx]; k--) d++;
+    ctx.fillStyle = 'rgba(20,110,180,' + Math.min(0.62, 0.3 + d * 0.035).toFixed(3) + ')';
+    if (top) {
+      for (let i = 0; i < TS; i += 6) { const wy = 4 + Math.sin((X + i) * 0.05 + now * 2.2) * 2.5; ctx.fillRect(X + i, Y + wy, 6, TS - wy); ctx.fillStyle = 'rgba(200,245,255,0.75)'; ctx.fillRect(X + i, Y + wy, 6, 2); ctx.fillStyle = 'rgba(20,110,180,0.3)'; }
+    } else ctx.fillRect(X, Y, TS, TS);
+    if (d < 4 && ((tx * 7 + ty * 3) % 5) === 0) { ctx.fillStyle = 'rgba(180,240,255,0.12)'; ctx.fillRect(X + ((now * 20 + tx * 13) % 40), Y + 10 + (ty % 3) * 9, 10, 2); }
+  }
+  for (const v of vents) {
+    if (v.x < tx0 * TS - 60 || v.x > tx1 * TS + 60) continue;
+    ctx.fillStyle = INK; ctx.fillRect(v.x - 18, v.y - 8, 36, 8); ctx.fillStyle = '#7a8a92'; ctx.fillRect(v.x - 16, v.y - 7, 32, 6);
+    ctx.fillStyle = '#2a3a42'; for (let i = -12; i <= 12; i += 6) ctx.fillRect(v.x + i - 1, v.y - 7, 2, 6);
+    ctx.fillStyle = 'rgba(220,250,255,0.8)';
+    for (let i = 0; i < 6; i++) { const ph = (now * 0.7 + i / 6 + v.t) % 1, by = v.y - 10 - ph * 8 * TS; if (inWater(v.x, by)) { ctx.beginPath(); ctx.arc(v.x + Math.sin(now * 3 + i * 2) * 8, by, 3 + (i % 3), 0, 7); ctx.fill(); } }
+  }
+  if (P && !P.dead && P.air < 0.999) {
+    const x = P.x + P.w / 2 - 24, y = P.y - 22, low = P.air < 0.3 && Math.floor(now * 6) % 2;
+    ctx.fillStyle = INK; ctx.fillRect(x - 2, y - 2, 52, 10); ctx.fillStyle = '#0a2a3a'; ctx.fillRect(x, y, 48, 6);
+    ctx.fillStyle = low ? '#ff5050' : '#7af0ff'; ctx.fillRect(x, y, 48 * P.air, 6);
+    ctx.fillStyle = INK; ctx.beginPath(); ctx.arc(x - 9, y + 3, 6, 0, 7); ctx.fill(); ctx.fillStyle = low ? '#ff5050' : '#c8f8ff'; ctx.beginPath(); ctx.arc(x - 9, y + 3, 4, 0, 7); ctx.fill(); ctx.fillStyle = '#fff'; ctx.fillRect(x - 11, y + 1, 2, 2);
+  }
+}
 function drawWorld() {
   drawBackground();
   ensureLayers();
@@ -2228,7 +2433,7 @@ function drawWorld() {
   for (const p of pickups || []) if (p.x > ox - 60 && p.x < ox + VWW + 60) p.kind === 'key' ? drawKey(p) : p.kind === 'power' ? drawPower(p) : drawEnergy(p);
   for (const e of ents || []) {
     if (e.x < ox - 100 || e.x > ox + VWW + 100) continue;
-    if (e.type === 'trooper') drawTrooper(e); else if (e.type === 'drone') drawDrone(e); else drawTurret(e);
+    if (e.type === 'trooper') drawTrooper(e); else if (e.type === 'drone') drawDrone(e); else if (e.type === 'jelly') drawJelly(e); else drawTurret(e);
   }
   if (boss && boss.active) drawBoss();
   if (P && !P.dead && state !== 'title' && !(P.inv > 0 && Math.floor(P.inv * 14) % 2)) { if (P.chute > 0) drawChute(P); drawHero(P.x + P.w / 2, P.y + P.h, P.face, P); }
@@ -2251,6 +2456,7 @@ function drawWorld() {
   ctx.restore();
   // particles and comic sound-effect bursts
   ctx.save(); ctx.scale(z, z); ctx.translate(-ox, -oy);
+  if (wat) drawWater(tx0, ty0, tx1, ty1);
   for (const p of parts || []) {
     const a = Math.max(0, p.life / p.max);
     ctx.globalAlpha = Math.min(1, a * 1.5); ctx.fillStyle = p.col;
@@ -2461,7 +2667,12 @@ function drawIntro() {
     'THE MAGMA FOUNDRY ON PYRRHOS.', '',
     'THE MAGMA DREADNOUGHT GUARDS IT.',
     'SHUT OFF THE LAVA FALLS, FIND THE',
-    'FOUR PHASE KEYS AND SINK IT!'] : LEVEL === 5 ? ['FINAL LEVEL', '',
+    'FOUR PHASE KEYS AND SINK IT!'] : LEVEL === 5 ? ['LEVEL 5', '',
+    'THE VEX HAVE SUNK THEIR LAST FLEET IN',
+    'THE OCEANS OF THALASSA, A WATER MOON.', '',
+    'THE ABYSSAL KRAKEN GUARDS THE PENS.',
+    'SWIM WITH JUMP, DIVE WITH DOWN AND',
+    'WATCH YOUR AIR. FIND THE FOUR KEYS!'] : LEVEL === 6 ? ['FINAL LEVEL', '',
     'ZHUL-KAA HAS REBUILT HIMSELF ON HIS',
     'THRONE WORLD, VEX PRIME.', '',
     'THIS IS THE LAST BATTLE, CAPTAIN.',
@@ -2683,7 +2894,7 @@ function drawBonus() {
     text(ok ? 'SUPPLY RUN COMPLETE!' : 'NOT ENOUGH FUEL!', VW / 2, 235, 36, ok ? '#2a8a3a' : CRED, 'center', 400, HEAD, INK, 6);
     text('FUEL CELLS  ' + S.got + ' / ' + SR_NEED, VW / 2, 300, 22, INK, 'center', 400, HEAD);
     text(S.result === 'cont' ? 'CONTINUE EARNED!  YOU HAVE ' + game.cont + ' / 3' : S.result === 'max' ? 'CONTINUES FULL - 5000 POINT BONUS!' : 'NO CONTINUE THIS TIME', VW / 2, 352, 18, ok ? CBLUE : '#5a4a40', 'center', 700);
-    if (S.t > 1.2 && Math.floor(S.t * 2) % 2 === 0) text(LEVEL === 4 ? 'PRESS ENTER FOR THE FINAL LEVEL' : 'PRESS ENTER FOR LEVEL ' + (LEVEL + 1), VW / 2, 415, 18, CRED, 'center', 700);
+    if (S.t > 1.2 && Math.floor(S.t * 2) % 2 === 0) text(LEVEL === 5 ? 'PRESS ENTER FOR THE FINAL LEVEL' : 'PRESS ENTER FOR LEVEL ' + (LEVEL + 1), VW / 2, 415, 18, CRED, 'center', 700);
   } else if (S.passed && S.t % 1 < 0.6) text('TARGET REACHED - KEEP GOING!', VW / 2, 80, 16, '#7fff9a', 'center', 700);
 }
 /* ---------------- victory ceremony ---------------- */
@@ -2791,7 +3002,7 @@ function drawCeremony() {
   if (t > 0.5) { ctx.globalAlpha = clamp((t - 0.5) * 2, 0, 1); panel(VW / 2 - 300, 26, 600, 84, CYEL); text('VICTORY!', VW / 2, 68, 40, CRED, 'center', 400, HEAD, INK, 8); ctx.globalAlpha = 1; }
   if (t > 5) { panel(VW / 2 - 560, 120, 1120, 124); text('CAPTAIN ASH CORRIGAN', VW / 2, 158, 36, CYEL, 'center', 400, HEAD, INK, 6); if (t > 5.8) text('AWARDED THE STAR OF EARTH FOR VALOUR', VW / 2, 214, 17, '#ffffff', 'center', 700); }
   if (t > 8) { panel(VW / 2 - 320, 250, 640, 54, CBLUE); text('THE VEX EMPIRE HAS FALLEN!', VW / 2, 277, 20, '#ffffff', 'center', 700); }
-  if (t > 9.5) { panel(VW / 2 - 330, 612, 660, 96); text('FINAL SCORE  ' + String(game.score).padStart(7, '0'), VW / 2, 640, 24, CYEL, 'center', 400, HEAD, INK, 4); text(t > CER_END && Math.floor(t * 2) % 2 === 0 ? 'PRESS ENTER' : 'ALL 5 LEVELS COMPLETE', VW / 2, 682, 17, t > CER_END ? '#ffffff' : '#9ff0ff', 'center', 700); }
+  if (t > 9.5) { panel(VW / 2 - 330, 612, 660, 96); text('FINAL SCORE  ' + String(game.score).padStart(7, '0'), VW / 2, 640, 24, CYEL, 'center', 400, HEAD, INK, 4); text(t > CER_END && Math.floor(t * 2) % 2 === 0 ? 'PRESS ENTER' : 'ALL 6 LEVELS COMPLETE', VW / 2, 682, 17, t > CER_END ? '#ffffff' : '#9ff0ff', 'center', 700); }
 }
 // 4-bit-per-channel palette with 4x4 ordered dithering
 const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
