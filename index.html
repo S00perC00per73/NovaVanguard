@@ -1114,6 +1114,7 @@ function updatePlayer(dt) {
   }
   p.leapT = (p.leapT || 0) - dt;
   const vyBefore = p.vy;
+  if (p.swim && p.ground && dir && !I.down) p.vy = -90;   // push off the sea bed and swim, rather than walk
   if (p.swim) { const tv = I.jump ? -260 : I.down ? 300 : 70; if (p.vy < -420 || p.vy > tv || p.vy < tv) p.vy += (tv - p.vy) * Math.min(1, 4 * dt); }
   else p.vy = Math.min(p.vy + 2300 * dt, 1100);
   // parachute: after a long drop a small canopy pops open and slows the fall
@@ -1147,6 +1148,8 @@ function updatePlayer(dt) {
     if (p.air > 0.6) p.airTold = false;
   }
   p.fcd -= dt; p.muzzle -= dt; if (p.punch > 0) p.punch -= dt;
+  { const flat = p.swim && !p.ground && p.muzzle < -0.3 && !(p.punch > 0) && !I.fire && !I.up && !(I.down && false);
+    p.swimTilt = (p.swimTilt || 0) + ((flat ? (p.vy > 150 ? 1.6 : p.vy < -150 ? 0.9 : 1.15) : 0) - (p.swimTilt || 0)) * Math.min(1, (flat ? 6 : 20) * dt); }
   // 8-way aim: Up = up, Up+dir = diagonal up, Down in the air = down, Down+dir in the air = diagonal down
   const Q = Math.PI / 4;
   p.aim = I.up && !p.crouch ? (dir ? -Q : -2 * Q) : (I.down && !p.ground && !p.swim ? (dir ? Q : 2 * Q) : 0);
@@ -1984,6 +1987,8 @@ function heroPivot(a) { return { x: 5 + 10 * Math.max(0, -Math.sin(a || 0)), y: 
 function heroMuzzle(p, ext) { const a = p.aim || 0, pv = heroPivot(a), L = 36 + (ext || 0); return { x: pv.x + Math.cos(a) * L + Math.sin(a) * 1, y: pv.y + Math.sin(a) * L - Math.cos(a) * 1 }; }
 function drawHero(x, y, face, p) {
   ctx.save(); ctx.translate(x, y); ctx.scale(face, 1); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  const swimK = p.swim && !p.ground, st = p.swimTilt || 0;
+  if (st > 0.01) { ctx.translate(0, -30); ctx.rotate(st); ctx.translate(0, 30); }   // lie flat in the water
   const crouch = !!p.crouch, run = p.ground && Math.abs(p.vx) > 20 && !crouch, air = !p.ground;
   const ph = p.anim * 14, sw = run ? Math.sin(ph) * 0.8 : 0;
   const bob = crouch ? 0 : run ? -Math.abs(Math.sin(ph)) * 2.6 : Math.sin(performance.now() / 380) * 0.7;
@@ -2011,9 +2016,14 @@ function drawHero(x, y, face, p) {
   };
   if (crouch) { leg(-3, 0.5, 1.5, true, 0.9); leg(3.5, -1.55, 1.55, false, 0); }
   else {
+    if (swimK) { // flutter kick, toes pointed
+      const k = Math.sin(performance.now() / 1000 * (Math.abs(p.vx) > 40 || p.vy < -100 ? 13 : 6)) * 0.45;
+      leg(-3, k, 0.25 + Math.max(0, k) * 0.5, true, 1.1); leg(3.5, -k, 0.25 + Math.max(0, -k) * 0.5, false, 1.1);
+    } else {
     const b1 = air ? 0.5 : -sw, b2 = air ? 1.0 : Math.max(0, sw) * 1.1 + 0.05;
     const f1 = air ? -0.8 : sw, f2 = air ? 1.2 : Math.max(0, -sw) * 1.1 + 0.05;
     leg(-3, b1, b2, true, air ? 0.3 : 0); leg(3.5, f1, f2, false, air ? 0.2 : 0);
+    }
   }
   ctx.save(); ctx.translate(kick * 0.4, off);
   // ---- radio pack
