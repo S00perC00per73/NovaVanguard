@@ -396,7 +396,8 @@ function buildLevel2(F, B, s, S, GATE, SW, CRATE, cells) {
   F(72, 9, 3, 5, 1);
   F(75, 19, 4, 1, 3); F(80, 16, 4, 1, 3); F(85, 13, 4, 1, 3); s('key', 86, 12);
   F(89, 19, 6, 3, 1);
-  s('turret', 57, 18); s('drone', 62, 13); s('crawl', 65, 18); s('crawl', 78, 21); s('drone', 79, 12); s('crawl', 92, 18); s('energy', 76, 18);
+  addSump(F, B, s, 79, 6, 1, 82, 17);
+  s('turret', 57, 18); s('drone', 62, 13); s('crawl', 65, 18); s('crawl', 77, 21); s('drone', 79, 12); s('crawl', 92, 18); s('energy', 76, 18);
   // --- Area 3: the Forge (two targets power a light bridge over a wide slush pit)
   B(95, 1, 45, 21, 2); F(95, 22, 45, 2, 2);
   s('check', 97, 21);
@@ -423,6 +424,13 @@ function buildLevel2(F, B, s, S, GATE, SW, CRATE, cells) {
   s('check', 194, 21); s('boss', 210, 7); s('energy', 199, 18); s('energy', 221, 18);
   return S;
 }
+// a small flooded sump: the floor is dug out two tiles deep and filled with water; a pillar down to the water means you dive under it
+function addSump(F, B, s, x0, w, bg, wx, wy0) {
+  if (!wat) { wat = []; for (let y = 0; y < MH; y++) wat.push(new Uint8Array(MW)); }
+  F(x0, 22, w, 2, 0); B(x0, 22, w, 2, bg); for (let y = 22; y < 24; y++) for (let x = x0; x < x0 + w; x++) wat[y][x] = 1;
+  if (wx !== undefined) F(wx, wy0, 1, 22 - wy0, bg === 2 ? 2 : 1);
+  s('energy', x0 + 1, 23); s('energy', x0 + w - 2, 23);
+}
 function frameAndArena(F, B, s, extraEnergy) {
   F(0, 0, MW, 1, 1); F(0, 22, MW, 2, 1); F(0, 0, 1, MH, 1); F(MW - 1, 0, 1, MH, 1);
   return () => {
@@ -448,6 +456,7 @@ function buildLevel3(F, B, s, S, GATE, SW, CRATE, cells) {
   GATE('b', cells(60, 9, 1, 13), 'door', '#9adf40', 'ROOT DOOR OPEN!').latch = 62;
   F(64, 19, 4, 1, 3); F(69, 16, 4, 1, 3); F(74, 13, 4, 1, 3); s('key', 75, 12);
   F(79, 22, 4, 1, 4); F(84, 19, 5, 3, 1);
+  addSump(F, B, s, 69, 6, 1, 71, 17);
   s('crawl', 58, 21); s('turret', 66, 21); s('drone', 70, 12); s('crawl', 77, 21); s('crawl', 88, 18); s('crawl', 92, 21); s('energy', 65, 18); s('drone', 86, 13);
   // --- Area 3: overgrown Vex temple (a target opens the key vault, a plate grows a bridge)
   B(95, 1, 45, 21, 2); F(95, 22, 45, 2, 2);
@@ -496,7 +505,8 @@ function buildLevel4(F, B, s, S, GATE, SW, CRATE, cells) {
   SW('c', 105, 12, 'shoot', 0, 'SHOOT BOTH TARGETS FOR A BRIDGE'); SW('c', 113, 21, 'shoot');
   F(108, 22, 14, 1, 4); GATE('c', cells(108, 21, 14, 1), 'bridge', '#ff8a2a', 'BRIDGE ONLINE!');
   F(127, 19, 4, 1, 3); F(132, 16, 4, 1, 3); s('key', 133, 15);
-  s('crawl', 104, 21); s('drone', 110, 12); s('drone', 118, 14); s('turret', 126, 21); s('crawl', 131, 21); s('crawl', 137, 21); s('energy', 100, 12); s('turret', 128, 18);
+  addSump(F, B, s, 132, 6, 1, 134, 17);
+  s('crawl', 104, 21); s('drone', 110, 12); s('drone', 118, 14); s('turret', 126, 21); s('crawl', 130, 21); s('crawl', 139, 21); s('energy', 100, 12); s('turret', 128, 18);
   // --- Area 4: the core (a crate on the plate stops the lava fall)
   B(140, 1, 50, 21, 2); F(140, 22, 50, 2, 2); F(140, 1, 50, 3, 2);
   s('check', 142, 21);
@@ -566,7 +576,8 @@ function buildLevel5(F, B, s, S, GATE, SW, CRATE, cells) {
   F(70, 22, 8, 1, 4); GATE('m', cells(70, 21, 8, 1), 'bridge', '#e070ff', 'BRIDGE ONLINE!');
   F(81, 19, 4, 1, 3); F(86, 16, 4, 1, 3); s('key', 87, 15);
   F(91, 19, 3, 3, 2);
-  s('crawl', 51, 21); s('turret', 62, 15); s('drone', 64, 10); s('crawl', 66, 21); s('drone', 74, 14); s('crawl', 83, 21); s('turret', 92, 18); s('drone', 88, 10); s('energy', 56, 18);
+  addSump(F, B, s, 48, 6, 2, 51, 1);
+  s('crawl', 54, 21); s('turret', 62, 15); s('drone', 64, 10); s('crawl', 66, 21); s('drone', 74, 14); s('crawl', 83, 21); s('turret', 92, 18); s('drone', 88, 10); s('energy', 56, 18);
   // --- Area 3: crystal caverns (timed gate, then shoot the target to stop the plasma fall)
   F(95, 1, 45, 8, 1); B(95, 9, 45, 13, 1);
   s('check', 97, 21);
