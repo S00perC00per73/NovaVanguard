@@ -305,13 +305,24 @@ const MW = 230, MH = 24;
 // tiles: 0 empty, 1 rock, 2 metal, 3 one-way girder, 4 acid, 5 energy door
 let map, bgm;
 const solid = t => t === 1 || t === 2 || t === 5 || t === 6 || t === 7;
+let curs = [];
 let LEVEL = 1, PZ = { gates: [], switches: [], crates: [] };
 let wat = null, vents = [];   // level 5: water cells (1 = water) and air vents
 const inWater = (x, y) => { if (!wat) return false; const tx = Math.floor(x / TS), ty = Math.floor(y / TS); return tx >= 0 && tx < MW && ty >= 0 && ty < MH && wat[ty][tx] === 1; };
 function tileAt(tx, ty) { if (tx < 0 || tx >= MW || ty < 0 || ty >= MH) return 1; return map[ty][tx]; }
 const DOOR_X = 190, ARENA_X = 192;
+// from level 2 on the puzzles get tougher: no arrows, labels or cables, shorter timed plates,
+// twin targets must both be hit inside 9 seconds, and from level 3 targets take 2 hits
+function hardenPuzzles() {
+  if (LEVEL < 2) return;
+  for (const sw of PZ.switches) {
+    if (sw.mode === 'touch' && sw.dur) sw.dur = Math.round(sw.dur * 8) / 10;
+    if (sw.mode === 'shoot') { sw.need = LEVEL >= 3 ? 2 : 1; sw.hits = 0; if (PZ.switches.filter(w => w.id === sw.id && w.mode === 'shoot').length > 1) sw.dur = 9; }
+    if (LEVEL >= 3) sw.hint = '';
+  }
+}
 function buildLevel() {
-  map = []; bgm = []; wat = null;
+  map = []; bgm = []; wat = null; curs = [];
   for (let y = 0; y < MH; y++) { map.push(new Array(MW).fill(0)); bgm.push(new Array(MW).fill(0)); }
   const F = (x, y, w, h, t) => { for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) if (i >= 0 && i < MW && j >= 0 && j < MH) map[j][i] = t; };
   const B = (x, y, w, h, t) => { for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) if (i >= 0 && i < MW && j >= 0 && j < MH) bgm[j][i] = t; };
@@ -396,7 +407,7 @@ function buildLevel2(F, B, s, S, GATE, SW, CRATE, cells) {
   F(72, 9, 3, 5, 1);
   F(75, 19, 4, 1, 3); F(80, 16, 4, 1, 3); F(85, 13, 4, 1, 3); s('key', 86, 12);
   F(89, 19, 6, 3, 1);
-  addSump(F, B, s, 79, 8, 1, [[82, 17], [85, 14]]);
+  addSump(F, B, s, 79, 8, 1, [[82, 18], [85, 14]], { lid: [[83, 2]], jelly: [80, 84] });
   s('turret', 57, 18); s('drone', 62, 13); s('crawl', 65, 18); s('crawl', 77, 21); s('drone', 79, 12); s('crawl', 92, 18); s('energy', 76, 18);
   // --- Area 3: the Forge (two targets power a light bridge over a wide slush pit)
   B(95, 1, 45, 21, 2); F(95, 22, 45, 2, 2);
@@ -425,12 +436,22 @@ function buildLevel2(F, B, s, S, GATE, SW, CRATE, cells) {
   return S;
 }
 // a small flooded sump: the floor is dug out two tiles deep and filled with water; a pillar down to the water means you dive under it
-function addSump(F, B, s, x0, w, bg, pillars) {   // pillars: [[x, topRow], ...] reaching down to the water
+function addSump(F, B, s, x0, w, bg, pillars, o) {   // pillars: [[x, topRow], ...] reaching down to the water
+  // 3 tiles deep: the floor is dug out 2 tiles and a 1-tile rim each side holds the top row of water.
+  // o.lid: [[x, w], ...] roof over the top row (makes a fully under-water tunnel), o.jelly / o.vent: x list, o.cur: [x, w, speed]
   if (!wat) { wat = []; for (let y = 0; y < MH; y++) wat.push(new Uint8Array(MW)); }
-  F(x0, 22, w, 2, 0); B(x0, 22, w, 2, bg); for (let y = 22; y < 24; y++) for (let x = x0; x < x0 + w; x++) wat[y][x] = 1;
-  for (const [wx, wy0] of pillars) F(wx, wy0, 1, 22 - wy0, bg === 2 ? 2 : 1);
+  o = o || {}; const t = bg === 2 ? 2 : 1;
+  F(x0, 22, w, 2, 0); B(x0, 21, w, 3, bg); F(x0 - 1, 21, 1, 1, t); F(x0 + w, 21, 1, 1, t);
+  for (const [wx, wy0] of pillars) F(wx, wy0, 1, 22 - wy0, t);
+  for (const [lx, lw] of o.lid || []) F(lx, 21, lw, 1, t);
+  for (let y = 21; y < 24; y++) for (let x = x0; x < x0 + w; x++) wat[y][x] = map[y][x] === 0 ? 1 : 0;
   for (let x = x0 + 1; x < x0 + w - 1; x += 4) s('energy', x, 23);
+  for (const x of o.jelly || []) s('jelly', x, 22);
+  for (const x of o.vent || []) s('vent', x, 23);
+  if (o.cur) addCur(o.cur[0], 21, o.cur[1], 3, o.cur[2]);
 }
+// a water current: pushes a swimmer sideways (v px/s) inside the box
+function addCur(x, y, w, h, v) { curs.push({ x: x * TS, y: y * TS, w: w * TS, h: h * TS, v }); }
 function frameAndArena(F, B, s, extraEnergy) {
   F(0, 0, MW, 1, 1); F(0, 22, MW, 2, 1); F(0, 0, 1, MH, 1); F(MW - 1, 0, 1, MH, 1);
   return () => {
@@ -456,8 +477,8 @@ function buildLevel3(F, B, s, S, GATE, SW, CRATE, cells) {
   GATE('b', cells(60, 9, 1, 13), 'door', '#9adf40', 'ROOT DOOR OPEN!').latch = 62;
   F(64, 19, 4, 1, 3); F(69, 16, 4, 1, 3); F(74, 13, 4, 1, 3); s('key', 75, 12);
   F(79, 22, 4, 1, 4); F(84, 19, 5, 3, 1);
-  addSump(F, B, s, 66, 10, 1, [[68, 20], [71, 20], [73, 20]]);
-  s('crawl', 58, 21); s('turret', 66, 21); s('drone', 70, 12); s('crawl', 63, 21); s('crawl', 88, 18); s('crawl', 92, 21); s('energy', 65, 18); s('drone', 86, 13);
+  addSump(F, B, s, 66, 10, 1, [[68, 20], [71, 20], [73, 20]], { lid: [[69, 2], [72, 1]], jelly: [67, 70, 74], vent: [72] });
+  s('crawl', 58, 21); s('turret', 64, 21); s('drone', 70, 12); s('crawl', 63, 21); s('crawl', 88, 18); s('crawl', 92, 21); s('energy', 65, 18); s('drone', 86, 13);
   // --- Area 3: overgrown Vex temple (a target opens the key vault, a plate grows a bridge)
   B(95, 1, 45, 21, 2); F(95, 22, 45, 2, 2);
   s('check', 97, 21);
@@ -505,8 +526,8 @@ function buildLevel4(F, B, s, S, GATE, SW, CRATE, cells) {
   SW('c', 105, 12, 'shoot', 0, 'SHOOT BOTH TARGETS FOR A BRIDGE'); SW('c', 113, 21, 'shoot');
   F(108, 22, 14, 1, 4); GATE('c', cells(108, 21, 14, 1), 'bridge', '#ff8a2a', 'BRIDGE ONLINE!');
   F(127, 19, 4, 1, 3); F(132, 16, 4, 1, 3); s('key', 133, 15);
-  addSump(F, B, s, 128, 12, 1, [[130, 20], [133, 17], [136, 7]]);
-  s('crawl', 104, 21); s('drone', 110, 12); s('drone', 118, 14); s('turret', 126, 21); s('crawl', 124, 21); s('crawl', 137, 21); s('energy', 100, 12); s('turret', 128, 18);
+  addSump(F, B, s, 128, 12, 1, [[130, 20], [133, 18], [136, 7]], { lid: [[131, 2], [134, 2]], jelly: [129, 132, 135], vent: [134], cur: [129, 10, -120] });
+  s('crawl', 104, 21); s('drone', 110, 12); s('drone', 118, 14); s('turret', 126, 21); s('crawl', 124, 21); s('crawl', 143, 21); s('energy', 100, 12); s('turret', 128, 18);
   // --- Area 4: the core (a crate on the plate stops the lava fall)
   B(140, 1, 50, 21, 2); F(140, 22, 50, 2, 2); F(140, 1, 50, 3, 2);
   s('check', 142, 21);
@@ -576,7 +597,7 @@ function buildLevel5(F, B, s, S, GATE, SW, CRATE, cells) {
   F(70, 22, 8, 1, 4); GATE('m', cells(70, 21, 8, 1), 'bridge', '#e070ff', 'BRIDGE ONLINE!');
   F(81, 19, 4, 1, 3); F(86, 16, 4, 1, 3); s('key', 87, 15);
   F(91, 19, 3, 3, 2);
-  addSump(F, B, s, 41, 14, 2, [[44, 1], [48, 1], [51, 1], [53, 1]]);
+  addSump(F, B, s, 41, 14, 2, [[44, 1], [48, 1], [51, 1], [53, 1]], { lid: [[45, 3], [49, 2], [52, 1]], jelly: [43, 46, 50, 54], vent: [47, 50], cur: [42, 12, -140] });
   s('crawl', 58, 21); s('turret', 62, 15); s('drone', 64, 10); s('crawl', 66, 21); s('drone', 74, 14); s('crawl', 83, 21); s('turret', 92, 18); s('drone', 88, 10); s('energy', 56, 18);
   // --- Area 3: crystal caverns (timed gate, then shoot the target to stop the plasma fall)
   F(95, 1, 45, 8, 1); B(95, 9, 45, 13, 1);
@@ -983,7 +1004,7 @@ function newPlayer(x, y) { return { x, y, w: 30, h: 62, vx: 0, vy: 0, air: 1, sw
 const POWER_SPOTS = { 1: [111, 6], 2: [163, 6], 3: [105, 9], 4: [101, 12], 5: [86, 7], 6: [56, 12] };
 function resetGame(keep = false) {
   const prev = game;
-  const S = buildLevel();
+  const S = buildLevel(); hardenPuzzles();
   ents = []; nades = []; bullets = []; parts = []; pows = []; pickups = []; checkpoints = []; boss = null; vents = [];
   for (const o of S) {
     const x = o.tx * TS, y = o.ty * TS, gy = (o.ty + 1) * TS;
@@ -1002,7 +1023,7 @@ function resetGame(keep = false) {
   const ps = POWER_SPOTS[LEVEL]; if (ps) pickups.push({ kind: 'power', x: ps[0] * TS + TS / 2, y: ps[1] * TS + TS / 2, t: 0, got: false });
   checkpoints[0].on = true;
   game = { time: 600, score: 0, lives: 3, nades: 3, keys: 0, cp: checkpoints[0], doorOpen: false, bossOn: false, reason: '', bonus: 0, cont: 0 };
-  if (keep && prev) { game.score = prev.score; game.lives = Math.min(5, prev.lives + 1); game.nades = Math.max(3, prev.nades); game.cont = prev.cont || 0; P.power = keep === 'power' ? 1 : 0; }
+  if (keep && prev) { game.score = prev.score; game.lives = Math.min(6, prev.lives + 1); game.nades = Math.max(3, prev.nades); game.cont = prev.cont || 0; P.power = keep === 'power' ? 1 : 0; }
   msg = null; lastBeep = -1; cam.z = ZOOM_PLAY; cam.x = 0; cam.y = MH * TS - WVH();
 }
 
@@ -1135,6 +1156,7 @@ function updatePlayer(dt) {
   else p.vy = Math.min(p.vy + 2300 * dt, 1100);
   // parachute: after a long drop a small canopy pops open and slows the fall
   if (p.chute > 0.3 && p.vy > 230) p.vy = Math.max(230, p.vy - (p.vy - 230) * Math.min(1, dt * 9) - 2300 * dt);
+  if (p.swim && curs.length) for (const c of curs) if (pcx0 > c.x && pcx0 < c.x + c.w && mid > c.y && mid < c.y + c.h) { const ov = p.vx; p.vx = c.v; p.x += c.v * dt; collideX(p); p.vx = ov; }
   p.x += p.vx * dt; collideX(p);
   // push crates: lean into one on the ground for a moment and it slides a tile
   if (dir && p.ground && !p.crouch) {
@@ -1703,7 +1725,7 @@ function updatePuzzles(dt) {
       if (sec !== sw.last) { sw.last = sec; if (sec > 0) SFX.beep(); }
       const onPad2 = sw.mode === 'touch' && !pr.dead && pr.x + pr.w > sx && pr.x < sx + TS && Math.abs(pr.y + pr.h - (sy + TS)) < 6;
       if (onPad2) sw.timer = sw.dur;
-      if (sw.timer <= 0) sw.on = false;
+      if (sw.timer <= 0) { sw.on = false; sw.hits = 0; if (sw.mode === 'shoot') say('TOO SLOW - THE TARGETS RESET!', 2.4, '#ff7070'); }
     }
   }
   // gates follow their switches
@@ -1712,7 +1734,7 @@ function updatePuzzles(dt) {
     if (g.latch && g.open && !g.latched && pr.x > g.latch * TS) { g.latched = true; for (const w of sws) { w.on = true; w.dur = 0; } say('GATE LOCKED OPEN BEHIND YOU', 2.2, g.col); }
     if (want === g.open) continue;
     if (want) {
-      g.open = true; SFX.door(); cam.shake = Math.max(cam.shake, 6);
+      g.open = true; if (sws.every(w => w.mode === 'shoot')) for (const w of sws) w.dur = 0; SFX.door(); cam.shake = Math.max(cam.shake, 6);
       for (const [x, y] of g.cells) { map[y][x] = g.kind === 'bridge' ? 3 : 0; burst((x + 0.5) * TS, (y + 0.5) * TS, 6, g.col, 180, 0.5, 3, 0); }
       if (g.msg && !g.said) { g.said = true; say(g.msg, 2.6, g.col); }
     } else {
@@ -1751,7 +1773,7 @@ function drawPuzzles(ox, VWW) {
     const X = sw.tx * TS, Y = sw.ty * TS; if (X < ox - TS || X > ox + VWW + TS) continue;
     if (sw.mode === 'shoot') {
       ctx.fillStyle = INK; ctx.fillRect(X + 6, Y + 6, TS - 12, TS - 12); ctx.fillStyle = '#5a6470'; ctx.fillRect(X + 8, Y + 8, TS - 16, TS - 16);
-      const c1 = sw.on ? '#30e070' : '#e83030';
+      const c1 = sw.on ? '#30e070' : sw.hits ? '#ff9a20' : '#e83030';
       ctx.beginPath(); ctx.arc(X + 24, Y + 24, 13, 0, 7); inkFill('#f4f4f4', 1.5);
       ctx.beginPath(); ctx.arc(X + 24, Y + 24, 9, 0, 7); ctx.fillStyle = c1; ctx.fill();
       ctx.beginPath(); ctx.arc(X + 24, Y + 24, 4.5, 0, 7); ctx.fillStyle = '#f4f4f4'; ctx.fill();
@@ -1774,8 +1796,9 @@ function drawPuzzles(ox, VWW) {
   const crateDone = c => c.sunk || (c.gx >= 0 ? (c.tx === c.gx && c.ty === c.gy) : !(c.tx === c.hx && c.ty === c.hy));
   const vis = x => x > ox - 400 && x < ox + VWW + 400;
   // glowing cable from each unsolved switch to the gate it works, with pulses running along it
+  const guide = LEVEL === 1;
   for (const sw of PZ.switches) {
-    const g = PZ.gates.find(q => q.id === sw.id); if (!g || g.open || sw.on) continue;
+    const g = PZ.gates.find(q => q.id === sw.id); if (!guide || !g || g.open || sw.on) continue;
     const ax = (sw.tx + 0.5) * TS, ay = sw.mode === 'shoot' ? (sw.ty + 0.5) * TS : (sw.ty + 1) * TS - 6;
     const [gcx, gcy] = g.cells[g.cells.length >> 1], bx = (gcx + 0.5) * TS, by = (gcy + 0.5) * TS;
     if (!vis(ax) && !vis(bx)) continue;
@@ -1786,17 +1809,18 @@ function drawPuzzles(ox, VWW) {
     for (let d = (now * 260) % 96; d < len; d += 96) { const [x, y] = pt(d); ctx.fillStyle = '#ffffff'; ctx.fillRect(x - 3, y - 3, 6, 6); ctx.fillStyle = g.col; ctx.fillRect(x - 2, y - 2, 4, 4); }
   }
   // crate goal markers: dashed outline where the crate needs to go
-  for (const c of PZ.crates) if (c.gx >= 0 && !crateDone(c) && vis(c.gx * TS)) {
+  for (const c of PZ.crates) if (guide && c.gx >= 0 && !crateDone(c) && vis(c.gx * TS)) {
     const X = c.gx * TS, Y = c.gy * TS; ctx.globalAlpha = 0.55 + Math.sin(now * 6) * 0.3; ctx.strokeStyle = CYEL; ctx.lineWidth = 3; ctx.setLineDash([8, 6]);
     ctx.strokeRect(X + 3, Y + 3, TS - 6, TS - 6); ctx.setLineDash([]); ctx.globalAlpha = 1;
     if (Math.abs(c.tx - c.gx) >= 3 && !PZ.switches.some(w => w.tx === c.gx && w.ty === c.gy)) label('CRATE HERE', X + TS / 2, Y - 12, CYEL);
   }
   // pulsing halo behind anything still to be used
   const halo = (x, y, col) => { const r = 44 + Math.sin(now * 5) * 8; const gr = ctx.createRadialGradient(x, y, 4, x, y, r); gr.addColorStop(0, col); gr.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.55; ctx.fillStyle = gr; ctx.fillRect(x - r, y - r, r * 2, r * 2); ctx.restore(); };
+    ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = guide ? 0.55 : 0.22; ctx.fillStyle = gr; ctx.fillRect(x - r, y - r, r * 2, r * 2); ctx.restore(); };
   for (const sw of PZ.switches) if (!sw.on && vis(sw.tx * TS)) halo((sw.tx + 0.5) * TS, sw.mode === 'shoot' ? (sw.ty + 0.5) * TS : (sw.ty + 1) * TS - 12, sw.mode === 'shoot' ? '#ff4040' : sw.mode === 'weight' ? CYEL : '#5ef0ff');
   for (const c of PZ.crates) if (!crateDone(c) && vis(c.tx * TS)) halo((c.tx + 0.5) * TS + c.ox, (c.ty + 0.5) * TS + c.oy, CYEL);
   PZ._after = () => {
+    if (!guide) return;
     for (const sw of PZ.switches) if (!sw.on && vis(sw.tx * TS)) {
       const ay = sw.ty * TS - (sw.mode === 'shoot' ? 4 : -18);
       arrow((sw.tx + 0.5) * TS, ay, blink);
@@ -1854,7 +1878,8 @@ function updateBullets(dt) {
     if (b.f) {
       for (const sw of PZ.switches) if (sw.mode === 'shoot' && onScreen((sw.tx + 0.5) * TS, (sw.ty + 0.5) * TS) && Math.hypot(b.x - (sw.tx + 0.5) * TS, b.y - (sw.ty + 0.5) * TS) < 22) {
         b.life = 0; burst(b.x, b.y, 10, '#ffffff', 200, 0.3, 3, 0);
-        if (!sw.on || sw.dur) { if (!sw.on) { SFX.check(); burst((sw.tx + 0.5) * TS, (sw.ty + 0.5) * TS, 20, '#5ef0a0', 220, 0.5, 3, 0); } sw.on = true; sw.timer = sw.dur; }
+        if (!sw.on && sw.need > 1 && ++sw.hits < sw.need) { SFX.pick(); burst((sw.tx + 0.5) * TS, (sw.ty + 0.5) * TS, 10, '#ffb030', 180, 0.4, 3, 0); }
+        else if (!sw.on || sw.dur) { if (!sw.on) { SFX.check(); burst((sw.tx + 0.5) * TS, (sw.ty + 0.5) * TS, 20, '#5ef0a0', 220, 0.5, 3, 0); } sw.on = true; sw.timer = sw.dur; }
       }
       if (b.life <= 0) continue;
       for (const e of ents) if (e.hp > 0 && b.x > e.x - 4 && b.x < e.x + e.w + 4 && b.y > e.y - 4 && b.y < e.y + e.h + 4) { hitEnemy(e, 1); b.life = 0; burst(b.x, b.y, 8, '#f2c230', 200, 0.25, 3, 0); break; }
@@ -1871,7 +1896,7 @@ function updateParts(dt) {
 }
 
 /* ---------------- flow ---------------- */
-function nextLevel() { const pw = P.power; LEVEL = Math.min(6, LEVEL + 1); resetGame(pw ? 'power' : true); state = 'intro'; stT = 0; }
+function nextLevel() { const pw = P.power || game.prize === 'power'; LEVEL = Math.min(6, LEVEL + 1); resetGame(pw ? 'power' : true); state = 'intro'; stT = 0; }
 function useContinue() {
   const sc = game.score, c = game.cont - 1, nd = game.nades; resetGame(); game.score = sc; game.cont = c; game.nades = Math.max(3, nd);
   state = 'intro'; stT = 0; musicMode = 'main'; SFX.key();
@@ -2427,6 +2452,12 @@ function drawWater(tx0, ty0, tx1, ty1) {
     ctx.fillStyle = 'rgba(220,250,255,0.8)';
     for (let i = 0; i < 6; i++) { const ph = (now * 0.7 + i / 6 + v.t) % 1, by = v.y - 10 - ph * 8 * TS; if (inWater(v.x, by)) { ctx.beginPath(); ctx.arc(v.x + Math.sin(now * 3 + i * 2) * 8, by, 3 + (i % 3), 0, 7); ctx.fill(); } }
   }
+  for (const c of curs) {   // current: streaks drifting along with the flow
+    if (c.x > tx1 * TS || c.x + c.w < tx0 * TS) continue;
+    ctx.fillStyle = 'rgba(200,245,255,0.35)';
+    for (let i = 0; i < c.w / 18; i++) { const fx = ((i * 97 + now * c.v * 1.4) % c.w + c.w) % c.w, fy = c.y + 8 + ((i * 37) % (c.h - 16)), x = c.x + fx;
+      if (inWater(x, fy) && !solid(tileAt(Math.floor(x / TS), Math.floor(fy / TS)))) ctx.fillRect(x, fy + Math.sin(now * 3 + i) * 3, 14, 2); }
+  }
   if (P && !P.dead && P.air < 0.999) {
     const x = P.x + P.w / 2 - 24, y = P.y - 22, low = P.air < 0.3 && Math.floor(now * 6) % 2;
     ctx.fillStyle = INK; ctx.fillRect(x - 2, y - 2, 52, 10); ctx.fillStyle = '#0a2a3a'; ctx.fillRect(x, y, 48, 6);
@@ -2853,7 +2884,12 @@ function updateBonus(dt) {
   if (S.got >= SR_NEED && !S.passed) { S.passed = true; SFX.key(); }
   if (S.time <= 0) {
     S.time = 0; S.phase = 'done'; S.t = 0;
-    if (S.got >= SR_NEED) { if (game.cont < 3) { game.cont++; S.result = 'cont'; } else { game.score += 5000; S.result = 'max'; } SFX.key(); }
+    if (S.got >= SR_NEED) {   // random prize: tri-beam, extra life or a continue
+      const opts = ['life']; if (!P.power) opts.push('power'); if (game.cont < 3) opts.push('cont');
+      S.result = opts[Math.floor(Math.random() * opts.length)];
+      if (S.result === 'cont') game.cont++; else if (S.result === 'power') game.prize = 'power'; else game.lives++;
+      SFX.key();
+    }
     else S.result = 'fail';
   }
 }
@@ -2913,7 +2949,7 @@ function drawBonus() {
     text('SUPPLY RUN', VW / 2, 245, 18, INK, 'center', 700);
     text('ARROWS FLY THE SHUTTLE. FIRE BLASTS ROCKS.', VW / 2, 300, 16, INK, 'center', 700);
     text('GRAB ' + SR_NEED + ' FUEL CELLS IN ' + SR_TIME + ' SECONDS', VW / 2, 340, 16, INK, 'center', 700);
-    text('TO EARN A CONTINUE (MAX 3).', VW / 2, 380, 16, INK, 'center', 700);
+    text('TO WIN A MYSTERY PRIZE: TRI-BEAM, LIFE OR CONTINUE', VW / 2, 380, 16, INK, 'center', 700);
     text('A ROCK HIT MAKES YOU DROP 2 CELLS.', VW / 2, 420, 16, '#5a4a40', 'center', 700);
     if (Math.floor(S.t * 2) % 2 === 0) text('PRESS ENTER TO LAUNCH', VW / 2, 495, 18, CRED, 'center', 700);
   } else if (S.phase === 'done') {
@@ -2921,7 +2957,7 @@ function drawBonus() {
     const ok = S.result !== 'fail';
     text(ok ? 'SUPPLY RUN COMPLETE!' : 'NOT ENOUGH FUEL!', VW / 2, 235, 36, ok ? '#2a8a3a' : CRED, 'center', 400, HEAD, INK, 6);
     text('FUEL CELLS  ' + S.got + ' / ' + SR_NEED, VW / 2, 300, 22, INK, 'center', 400, HEAD);
-    text(S.result === 'cont' ? 'CONTINUE EARNED!  YOU HAVE ' + game.cont + ' / 3' : S.result === 'max' ? 'CONTINUES FULL - 5000 POINT BONUS!' : 'NO CONTINUE THIS TIME', VW / 2, 352, 18, ok ? CBLUE : '#5a4a40', 'center', 700);
+    text(S.result === 'cont' ? 'PRIZE: A CONTINUE!  YOU HAVE ' + game.cont + ' / 3' : S.result === 'power' ? 'PRIZE: TRI-BEAM FOR THE NEXT LEVEL!' : S.result === 'life' ? 'PRIZE: AN EXTRA LIFE!' : 'NO PRIZE THIS TIME', VW / 2, 352, 18, ok ? CBLUE : '#5a4a40', 'center', 700);
     if (S.t > 1.2 && Math.floor(S.t * 2) % 2 === 0) text(LEVEL === 5 ? 'PRESS ENTER FOR THE FINAL LEVEL' : 'PRESS ENTER FOR LEVEL ' + (LEVEL + 1), VW / 2, 415, 18, CRED, 'center', 700);
   } else if (S.passed && S.t % 1 < 0.6) text('TARGET REACHED - KEEP GOING!', VW / 2, 80, 16, '#7fff9a', 'center', 700);
 }
