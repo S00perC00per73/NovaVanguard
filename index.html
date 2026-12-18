@@ -2811,6 +2811,7 @@ function drawSplash() {
   const gb = ctx.createLinearGradient(0, VH * 0.8, 0, VH); gb.addColorStop(0, 'rgba(4,4,20,0)'); gb.addColorStop(1, 'rgba(4,4,20,0.8)'); ctx.fillStyle = gb; ctx.fillRect(0, VH * 0.8, VW, VH * 0.2);
   ctx.globalAlpha = clamp(stT * 1.5, 0, 1);
   drawLogo(24);
+  text('CREATED BY STEVE COOPER', 16, VH - 14, 15, '#ffe8a0', 'left', 700); text('MADE IN CLAUDE', VW - 16, VH - 14, 15, '#ffe8a0', 'right', 700);
   if (stT > 1 && Math.floor(stT * 2) % 2 === 0) { const pw = textWidth('PRESS ENTER', 20) + 80; panel(VW / 2 - pw / 2, 650, pw, 42, CYEL); text('PRESS ENTER', VW / 2, 672, 20, INK, 'center', 700); }
   ctx.globalAlpha = 1;
 }
