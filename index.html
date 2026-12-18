@@ -360,7 +360,11 @@ function buildLevel() {
   // --- Sector 4: Deep tunnels
   F(140, 1, 50, 11, 1); B(140, 12, 50, 10, 1);
   F(150, 19, 6, 3, 1); F(162, 12, 4, 6, 1); F(168, 22, 3, 1, 4); F(175, 19, 5, 3, 1);
-  s('check', 142, 21); s('energy', 145, 21); s('drone', 155, 15); s('crawl', 158, 21);
+  s('check', 142, 21); s('drone', 155, 15); s('crawl', 158, 21);
+  // flooded sump: the tunnel wall comes right down to the water, so dive under it (a first taste of swimming)
+  wat = []; for (let y = 0; y < MH; y++) wat.push(new Uint8Array(MW));
+  F(143, 22, 6, 2, 0); B(143, 22, 6, 2, 1); for (let y = 22; y < 24; y++) for (let x = 143; x < 149; x++) wat[y][x] = 1;
+  F(146, 12, 1, 10, 1); s('energy', 144, 23); s('energy', 148, 23);
   s('energy', 152, 18); s('turret', 177, 18); s('drone', 172, 15); s('crawl', 188, 21); s('crawl', 172, 21);
   F(183, 18, 4, 4, 1); s('key', 185, 17); F(187, 19, 2, 1, 3); CRATE(181, 21, 182, 21); s('turret', 152, 18);
 
@@ -1076,6 +1080,7 @@ function updatePlayer(dt) {
   p.swim = inWater(pcx0, mid) && inWater(pcx0, mid - 20);
   const headWet = inWater(pcx0, p.y + 2), nearTop = !inWater(pcx0, p.y - 24);
   p.surfT = p.swim ? 0.25 : (p.surfT || 0) - dt;
+  if (p.swim && game && !game.swimTold) { game.swimTold = true; say('SWIM! HOLD JUMP TO RISE, DOWN TO DIVE', 3.2, '#7af0ff'); }
   if (p.swim && !wasSwim && p.vy > 200) { burst(pcx0, Math.floor(mid / TS) * TS, 18, '#c8f4ff', 260, 0.5, 4, 700, false); noise(0.25, 0.12, 700); }
   // crouch: hold Down on the ground to duck under shots and fire low
   const wantCrouch = I.down && p.ground && !p.swim;
